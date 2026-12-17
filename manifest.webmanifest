@@ -1,0 +1,19 @@
+{
+  "name": "Sinapse — Caderno MBA PUCRS",
+  "short_name": "Sinapse",
+  "description": "Caderno de estudos com S Pen, orçamento semanal elástico e revisões espaçadas para o MBA PUCRS Online.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

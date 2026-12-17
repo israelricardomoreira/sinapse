@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Sinapse — Caderno Inteligente MBA PUCRS</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="./icon.svg" alt="Sinapse" class="brand-icon" />
+      <div>
+        <h1>Sinapse</h1>
+        <span class="subtitle">MBA Qualidade &amp; Processos · PUCRS</span>
+      </div>
+    </div>
+    <nav class="topnav">
+      <button class="nav-btn active" data-tab="today">Hoje</button>
+      <button class="nav-btn" data-tab="notebook">Caderno S Pen</button>
+      <button class="nav-btn" data-tab="reviews">Revisões</button>
+      <button class="nav-btn" data-tab="curriculum">Grade (25)</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- VIEW 1: HOJE -->
+    <section id="view-today" class="view active">
+      <div class="card">
+        <h2>Como você está agora?</h2>
+        <p class="muted">Sem horário rígido. Escolha sua energia de hoje — o app adapta o ritmo sem quebrar sua constância.</p>
+        <div class="energy-grid">
+          <button class="energy-card" data-mode="flying">
+            <span class="energy-dot green"></span>
+            <strong>Voando</strong>
+            <span>45–90 min · Aula + Recuperação à mão</span>
+          </button>
+          <button class="energy-card selected" data-mode="normal">
+            <span class="energy-dot yellow"></span>
+            <strong>Normal</strong>
+            <span>25–40 min · 1 parte + esquema rápido</span>
+          </button>
+          <button class="energy-card" data-mode="minimal">
+            <span class="energy-dot red"></span>
+            <strong>Piso Mínimo</strong>
+            <span>5–10 min · Só 1 revisão ou 3 linhas</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="row-between">
+            <h3>Orçamento da Semana</h3>
+            <strong id="week-blocks-label">0 / 6 blocos</strong>
+          </div>
+          <div class="progress-track">
+            <div id="week-progress-bar" class="progress-fill" style="width:0%"></div>
+          </div>
+          <div class="row-between mt-12">
+            <span id="buffer-badge" class="pill pill-neutral">Banco de folga: 0</span>
+            <button id="btn-add-block" class="btn btn-ghost btn-sm">+1 Bloco (45m)</button>
+          </div>
+        </div>
+
+        <div class="card highlight-card">
+          <div class="row-between">
+            <h3>Próxima Ação</h3>
+            <span id="today-due-count" class="pill pill-ok">0 revisões</span>
+          </div>
+          <h4 id="recommended-title" class="mt-8">Carregando...</h4>
+          <p id="recommended-desc" class="muted"></p>
+          <button id="recommended-cta" class="btn btn-primary mt-12">Começar agora</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Margem real até os próximos Testes Online</h3>
+        <div id="today-exams-list" class="stack mt-8"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: CADERNO S PEN -->
+    <section id="view-notebook" class="view">
+      <div class="card compact">
+        <div class="nb-selectors">
+          <select id="nb-module-select" aria-label="Disciplina"></select>
+          <select id="nb-lesson-select" aria-label="Aula"></select>
+          <button id="btn-complete-lesson" class="btn btn-primary">Concluir aula → Agendar Revisões</button>
+        </div>
+        <div class="nb-meta-row">
+          <div id="nb-parts-list" class="parts-row"></div>
+          <span id="nb-synapse-hint" class="muted"></span>
+        </div>
+        <div class="stage-tabs">
+          <button class="stage-tab" data-stage="antes">1. Antes (Pretesting)</button>
+          <button class="stage-tab active" data-stage="durante">2. Durante (Esquema)</button>
+          <button class="stage-tab" data-stage="depois">3. Depois (Recuperação à mão)</button>
+        </div>
+        <div id="stage-guide" class="stage-guide"></div>
+      </div>
+
+      <div class="ink-toolbar">
+        <div class="tool-group">
+          <button class="tool-btn active" data-tool="pen">Caneta</button>
+          <button class="tool-btn" data-tool="highlighter">Marca-texto</button>
+          <button class="tool-btn" data-tool="eraser">Borracha</button>
+        </div>
+
+        <div class="tool-group">
+          <button class="color-dot active" data-color="#1e293b" style="background:#1e293b" title="Preto"></button>
+          <button class="color-dot" data-color="#1d4ed8" style="background:#1d4ed8" title="Azul"></button>
+          <button class="color-dot" data-color="#dc2626" style="background:#dc2626" title="Vermelho"></button>
+          <button class="color-dot" data-color="#15803d" style="background:#15803d" title="Verde"></button>
+          <button class="color-dot" data-color="#eab308" style="background:#eab308" title="Amarelo"></button>
+          <button class="color-dot" data-color="#f8fafc" style="background:#f8fafc;border:1px solid #64748b" title="Branco (papel escuro)"></button>
+        </div>
+
+        <div class="tool-group">
+          <label class="inline-label">Traço <input id="pen-size" type="range" min="1.4" max="7" step="0.4" value="2.6" /></label>
+          <select id="paper-style" aria-label="Pauta">
+            <option value="dotted">Pontilhado</option>
+            <option value="lined">Pautado</option>
+            <option value="grid">Quadriculado</option>
+            <option value="blank">Liso</option>
+          </select>
+          <select id="paper-theme" aria-label="Cor da folha">
+            <option value="paper">Folha Clara</option>
+            <option value="dark">Folha Escura</option>
+          </select>
+          <label class="toggle-chip" title="Ignora toque de dedo na folha (rejeição de palma para S Pen)">
+            <input id="toggle-pen-only" type="checkbox" checked />
+            Só S Pen
+          </label>
+        </div>
+
+        <div class="tool-group">
+          <button id="btn-undo" class="tool-btn">Desfazer</button>
+          <button id="btn-redo" class="tool-btn">Refazer</button>
+          <button id="btn-clear-page" class="tool-btn danger">Limpar</button>
+        </div>
+
+        <div class="tool-group right">
+          <button id="btn-prev-page" class="tool-btn">◀</button>
+          <span id="page-indicator" class="page-ind">Pág. 1 / 1</span>
+          <button id="btn-next-page" class="tool-btn">+ / ▶</button>
+          <button id="btn-export-ai" class="btn btn-ok btn-sm">Exportar p/ IA (PNG)</button>
+          <span id="save-status" class="muted small">Salvo offline ✓</span>
+        </div>
+      </div>
+
+      <div class="canvas-shell">
+        <canvas id="ink-canvas"></canvas>
+      </div>
+    </section>
+
+    <!-- VIEW 3: REVISÕES ESPAÇADAS -->
+    <section id="view-reviews" class="view">
+      <div class="card">
+        <h2>Revisões Espaçadas de Hoje (D+3 · D+14 · D+30)</h2>
+        <p class="muted">Puxe da memória <strong>sem olhar o caderno</strong>. O esforço de lembrar é o que grava no longo prazo.</p>
+        <div id="reviews-due-list" class="stack mt-12"></div>
+      </div>
+
+      <div id="review-practice-box" class="card hidden">
+        <div class="row-between">
+          <h3 id="review-practice-title">Prática de Recuperação</h3>
+          <button id="btn-rev-clear" class="btn btn-ghost btn-sm">Limpar rascunho</button>
+        </div>
+        <p id="review-practice-hint" class="muted mt-8"></p>
+        <div class="canvas-shell mini mt-12">
+          <canvas id="review-ink-canvas"></canvas>
+        </div>
+        <div class="row-between mt-12">
+          <span class="muted">Como foi sua lembrança de cabeça?</span>
+          <div class="tool-group">
+            <button id="btn-rev-forgot" class="btn btn-danger btn-sm">Esqueci (+2d)</button>
+            <button id="btn-rev-partial" class="btn btn-ghost btn-sm">Parcial</button>
+            <button id="btn-rev-good" class="btn btn-ok btn-sm">Lembrei bem ✓</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Próximas revisões na fila</h3>
+        <div id="reviews-upcoming-list" class="stack mt-8"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: GRADE E BACKUP -->
+    <section id="view-curriculum" class="view">
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <h2>Grade Completa — 25 Módulos (Turma Dez/2026)</h2>
+            <p class="muted">Regra PUCRS: Testes Online >= 6,0 (janela de 2 meses) · Prova Final >= 6,0 · TCC >= 7,0</p>
+          </div>
+          <div class="tool-group">
+            <button id="btn-backup-json" class="btn btn-ghost btn-sm">Backup JSON</button>
+            <label class="btn btn-ghost btn-sm file-btn">
+              Restaurar JSON
+              <input id="input-restore-json" type="file" accept="application/json" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+      <div id="curriculum-list" class="stack"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./js/course-data.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/canvas.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
