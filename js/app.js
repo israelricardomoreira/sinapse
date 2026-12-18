@@ -93,6 +93,22 @@
     }
   }
 
+  function triggerCelebration(title, sub) {
+    const ov = document.getElementById("celebration-overlay");
+    if (!ov) return;
+    document.getElementById("celebration-title").textContent = title || "Concluído";
+    document.getElementById("celebration-sub").textContent = sub || "";
+    ov.classList.remove("hidden", "show");
+    void ov.offsetWidth;
+    ov.classList.add("show");
+    playGentleChime();
+    clearTimeout(ov._t);
+    ov._t = setTimeout(() => {
+      ov.classList.remove("show");
+      setTimeout(() => ov.classList.add("hidden"), 260);
+    }, 1750);
+  }
+
   // ---------- Helpers de Data ----------
   function todayISO() {
     const d = new Date();
@@ -464,8 +480,8 @@
         title.textContent = `Revisão rápida (${due[0].stage}): ${due[0].label}`;
         subtitle.textContent = "Sem aula pesada hoje. Apenas puxar da memória para manter o hábito vivo.";
         stepsEl.innerHTML = `
-          <li class="step-item"><span class="step-time">0–7 min</span><span>Escreva na S Pen os <strong>3 conceitos centrais</strong> sem consultar o caderno.</span></li>
-          <li class="step-item"><span class="step-time">7–10 min</span><span>Avalie sua lembrança e encerre o dia sem culpa.</span></li>
+          <li class="step-item stagger-item" style="--i:0"><span class="step-orb">1</span><span class="step-time">0–7 min</span><span>Escreva na S Pen os <strong>3 conceitos centrais</strong> sem consultar o caderno.</span></li>
+          <li class="step-item stagger-item" style="--i:1"><span class="step-orb">2</span><span class="step-time">7–10 min</span><span>Avalie sua lembrança e encerre o dia sem culpa.</span></li>
         `;
         startLabel.textContent = "Iniciar Revisão de 10 min";
         startBtn.onclick = () => switchTab("reviews");
@@ -473,8 +489,8 @@
         title.textContent = `${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
         subtitle.textContent = `${next.lesson.title} · Só aquecimento (Pretesting), sem vídeo pesado hoje.`;
         stepsEl.innerHTML = `
-          <li class="step-item"><span class="step-time">0–5 min</span><span>Na aba <strong>1. Antes</strong>, escreva à mão 3 perguntas ou 1 gargalo real do CRCO.</span></li>
-          <li class="step-item"><span class="step-time">5–10 min</span><span>Opcional: assista apenas ao Trailer/Introdução na PUCRS e encerre.</span></li>
+          <li class="step-item stagger-item" style="--i:0"><span class="step-orb">1</span><span class="step-time">0–5 min</span><span>Na aba <strong>1. Antes</strong>, escreva à mão 3 perguntas ou 1 gargalo real do CRCO.</span></li>
+          <li class="step-item stagger-item" style="--i:1"><span class="step-orb">2</span><span class="step-time">5–10 min</span><span>Opcional: assista apenas ao Trailer/Introdução na PUCRS e encerre.</span></li>
         `;
         startLabel.textContent = "Iniciar Piso Mínimo (10 min)";
         startBtn.onclick = () => {
@@ -487,9 +503,9 @@
       title.textContent = `${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
       subtitle.textContent = `${next.lesson.title} · Parte ${partNum} de ${next.lesson.parts} · Sinapse: ${next.mod.synapse}`;
       stepsEl.innerHTML = `
-        <li class="step-item"><span class="step-time">3 min</span><span>Aba <strong>1. Antes</strong>: anote 2 perguntas na S Pen antes de apertar play.</span></li>
-        <li class="step-item"><span class="step-time">45 min</span><span>Assista às Partes ${partNum} e ${Math.min(next.lesson.parts, partNum + 1)} na PUCRS fazendo esquema na aba <strong>2. Durante</strong>.</span></li>
-        <li class="step-item"><span class="step-time">12 min</span><span>Feche o vídeo, escreva de cabeça na aba <strong>3. Depois</strong> e exporte para a IA.</span></li>
+        <li class="step-item stagger-item" style="--i:0"><span class="step-orb">1</span><span class="step-time">3 min</span><span>Aba <strong>1. Antes</strong>: anote 2 perguntas na S Pen antes de apertar play.</span></li>
+        <li class="step-item stagger-item" style="--i:1"><span class="step-orb">2</span><span class="step-time">45 min</span><span>Assista às Partes ${partNum} e ${Math.min(next.lesson.parts, partNum + 1)} na PUCRS fazendo esquema na aba <strong>2. Durante</strong>.</span></li>
+        <li class="step-item stagger-item" style="--i:2"><span class="step-orb">3</span><span class="step-time">12 min</span><span>Feche o vídeo, escreva de cabeça na aba <strong>3. Depois</strong> e exporte para a IA.</span></li>
       `;
       startLabel.textContent = "Iniciar Sessão Voando (60 min)";
       startBtn.onclick = () => {
@@ -501,9 +517,9 @@
       title.textContent = `${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
       subtitle.textContent = `${next.lesson.title} · Parte ${partNum} de ${next.lesson.parts} · Sinapse: ${next.mod.synapse}`;
       stepsEl.innerHTML = `
-        <li class="step-item"><span class="step-time">2 min</span><span>Aba <strong>1. Antes</strong>: escreva 2 perguntas ou 1 caso do CRCO antes de dar play.</span></li>
-        <li class="step-item"><span class="step-time">25 min</span><span>Assista à <strong>Parte ${partNum}</strong> na PUCRS fazendo esquema livre na S Pen (aba <strong>2. Durante</strong>).</span></li>
-        <li class="step-item"><span class="step-time">8 min</span><span>Feche o vídeo e escreva de cabeça o que aprendeu na aba <strong>3. Depois</strong>.</span></li>
+        <li class="step-item stagger-item" style="--i:0"><span class="step-orb">1</span><span class="step-time">2 min</span><span>Aba <strong>1. Antes</strong>: escreva 2 perguntas ou 1 caso do CRCO antes de dar play.</span></li>
+        <li class="step-item stagger-item" style="--i:1"><span class="step-orb">2</span><span class="step-time">25 min</span><span>Assista à <strong>Parte ${partNum}</strong> na PUCRS fazendo esquema livre na S Pen (aba <strong>2. Durante</strong>).</span></li>
+        <li class="step-item stagger-item" style="--i:2"><span class="step-orb">3</span><span class="step-time">8 min</span><span>Feche o vídeo e escreva de cabeça o que aprendeu na aba <strong>3. Depois</strong>.</span></li>
       `;
       startLabel.textContent = "Iniciar Sessão Agora (35 min)";
       startBtn.onclick = () => {
@@ -671,7 +687,7 @@
     await addStudyBlock(1, `Concluiu ${mod.title}`);
     await persistState();
     renderNotebook();
-    showToast("Aula concluída. Revisões D+3, D+14 e D+30 agendadas.");
+    triggerCelebration("Aula concluída", "Revisões D+3 · D+14 · D+30 agendadas");
   }
 
   function buildExportData() {
@@ -776,6 +792,7 @@
     await addStudyBlock(0.5, `Revisão ${rev.stage}`);
     await persistState();
     renderReviews();
+    if (quality !== "forgot") triggerCelebration("Revisão concluída", "Memória de longo prazo reforçada");
   }
 
   // ---------- View 4: INSIGHTS ----------

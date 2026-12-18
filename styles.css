@@ -35,7 +35,7 @@
 body {
   margin: 0;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
+  background: radial-gradient(ellipse 80% 50% at 50% -12%, rgba(99, 102, 241, 0.14), transparent 65%), #08090f;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -255,10 +255,193 @@ select {
 select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 textarea { width: 100%; resize: vertical; }
 
-/* ======================== COCKPIT HOJE ======================== */
-.cockpit-wrap { max-width: 820px; margin: 10px auto 0; }
-.cockpit-eyebrow { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 6px; }
-.cockpit-headline { font-size: 1.72rem; font-weight: 600; letter-spacing: -0.03em; margin-bottom: 18px; }
+/* ======================== COCKPIT HOJE — STUDIO CINEMA v5.0 ======================== */
+#view-today { position: relative; }
+
+.synapse-ambient {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1100px, 100vw);
+  height: 440px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.72;
+}
+.studio-spotlight {
+  position: absolute;
+  top: -60px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 640px;
+  height: 360px;
+  background: radial-gradient(ellipse at center, rgba(129, 140, 248, 0.22) 0%, rgba(52, 211, 153, 0.06) 45%, transparent 72%);
+  filter: blur(28px);
+}
+.synapse-svg { width: 100%; height: 100%; }
+.syn-pulse {
+  stroke-dasharray: 70 900;
+  stroke-dashoffset: 970;
+  animation: synFlow 8s linear infinite;
+}
+.syn-pulse.p2 { animation-delay: -4s; animation-duration: 9.5s; }
+.syn-node { animation: nodeBreath 5.5s ease-in-out infinite; transform-origin: center; }
+.syn-node.n2 { animation-delay: -1.4s; }
+.syn-node.n3 { animation-delay: -2.8s; }
+.syn-node.n5 { animation-delay: -4.1s; }
+
+@keyframes synFlow {
+  from { stroke-dashoffset: 970; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes nodeBreath {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* Coreografia de entrada em stagger (timeline estilo GSAP) */
+@keyframes revealUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.stagger-item {
+  opacity: 0;
+  animation: revealUp 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+.cockpit-wrap { position: relative; z-index: 1; max-width: 820px; margin: 14px auto 0; }
+
+.eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: var(--text-2);
+  margin-bottom: 12px;
+  backdrop-filter: blur(10px);
+}
+.eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+}
+
+.cockpit-headline { font-size: 2rem; font-weight: 600; letter-spacing: -0.035em; margin-bottom: 20px; line-height: 1.15; }
+.hl-accent {
+  background: linear-gradient(120deg, #a5b4fc 0%, #34d399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Botão CTA Pill com cápsula circular contrastante (estilo Vídeo 3) */
+.btn-pill-studio {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 22px 6px 6px;
+  border-radius: 999px;
+  background: #fafafa;
+  color: #09090b;
+  font-size: 0.92rem;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 8px 26px rgba(255, 255, 255, 0.12);
+  transition: transform 0.16s var(--ease), box-shadow 0.22s var(--ease), background 0.18s;
+}
+.btn-pill-studio:hover { background: #ffffff; box-shadow: 0 12px 32px rgba(165, 180, 252, 0.22); }
+.btn-pill-studio:active { transform: scale(0.97); }
+.btn-pill-studio .btn-orb {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #09090b;
+  color: #fafafa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.22s var(--ease);
+}
+.btn-pill-studio:hover .btn-orb { transform: translateX(2px) scale(1.05); }
+
+/* Micro-ícone circular translúcido nos passos do roteiro (estilo Vídeo 2) */
+.step-orb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(129, 140, 248, 0.12);
+  border: 1px solid rgba(129, 140, 248, 0.28);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Celebração Vetorial de Ciclo Único (repeat: false — estilo Lottie) */
+.celebration-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 9, 15, 0.55);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.celebration-overlay.show { opacity: 1; }
+.celebration-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 26px 34px;
+  border-radius: 22px;
+  background: rgba(17, 17, 22, 0.94);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  transform: scale(0.92);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.celebration-overlay.show .celebration-card { transform: scale(1); }
+.celebration-svg { width: 88px; height: 88px; }
+.cel-ring { stroke-dasharray: 290; stroke-dashoffset: 290; }
+.cel-check { stroke-dasharray: 90; stroke-dashoffset: 90; }
+.cel-sparks { opacity: 0; transform-origin: center; }
+
+.celebration-overlay.show .cel-ring { animation: drawStroke 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.celebration-overlay.show .cel-check { animation: drawStroke 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.25s forwards; }
+.celebration-overlay.show .cel-sparks { animation: sparkBurst 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards; }
+
+@keyframes drawStroke { to { stroke-dashoffset: 0; } }
+@keyframes sparkBurst {
+  0% { opacity: 0; transform: scale(0.65); }
+  50% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 0.75; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-item { animation: none; opacity: 1; }
+  .syn-pulse, .syn-node { animation: none; }
+}
 
 .energy-segmented {
   position: relative;

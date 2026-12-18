@@ -1,5 +1,5 @@
 // Sinapse v4.0 — Service Worker (Offline-first para Galaxy Tab S9 FE)
-const CACHE_NAME = "sinapse-v4.1.0";
+const CACHE_NAME = "sinapse-v5.0.0";
 const ASSETS = [
   "./",
   "./index.html",

@@ -41,11 +41,39 @@
   <main class="container">
     <!-- VIEW 1: HOJE — COCKPIT DE AÇÃO IMEDIATA -->
     <section id="view-today" class="view active">
-      <div class="cockpit-wrap">
-        <div class="cockpit-eyebrow">SESSÃO DE ESTUDO</div>
-        <h2 class="cockpit-headline">Como está sua cabeça agora?</h2>
+      <!-- Protagonista visual em slow-motion: Rede de Sinapses SVG (< 2KB, 100% offline) -->
+      <div class="synapse-ambient" aria-hidden="true">
+        <div class="studio-spotlight"></div>
+        <svg class="synapse-svg" viewBox="0 0 900 420" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="rgba(129, 140, 248, 0.22)" stroke-width="1.2">
+            <path class="syn-link l1" d="M80 280 Q240 120 420 170 T820 110" />
+            <path class="syn-link l2" d="M120 90 Q320 240 540 140 T850 270" />
+            <path class="syn-link l3" d="M220 350 Q420 210 640 280 T840 160" />
+            <path class="syn-link l4" d="M420 170 L540 140 L640 280 L240 210 Z" opacity="0.55" />
+          </g>
+          <g stroke="rgba(165, 180, 252, 0.75)" stroke-width="1.6" stroke-linecap="round">
+            <path class="syn-pulse p1" d="M80 280 Q240 120 420 170 T820 110" />
+            <path class="syn-pulse p2" d="M120 90 Q320 240 540 140 T850 270" />
+          </g>
+          <g fill="#a5b4fc">
+            <circle class="syn-node n1" cx="80" cy="280" r="3.5" />
+            <circle class="syn-node n2" cx="240" cy="210" r="4" />
+            <circle class="syn-node n3" cx="420" cy="170" r="5" fill="#e0e7ff" />
+            <circle class="syn-node n4" cx="540" cy="140" r="4.5" />
+            <circle class="syn-node n5" cx="640" cy="280" r="4" fill="#34d399" />
+            <circle class="syn-node n6" cx="820" cy="110" r="3.5" />
+          </g>
+        </svg>
+      </div>
 
-        <div class="energy-segmented" role="radiogroup" aria-label="Nível de energia">
+      <div class="cockpit-wrap">
+        <div class="eyebrow-pill stagger-item" style="--i:0">
+          <span class="eyebrow-dot"></span>
+          <span>SESSÃO DE ESTUDO · MBA PUCRS</span>
+        </div>
+        <h2 class="cockpit-headline stagger-item" style="--i:1">Como está sua <span class="hl-accent">cabeça</span> agora?</h2>
+
+        <div class="energy-segmented stagger-item" style="--i:2" role="radiogroup" aria-label="Nível de energia">
           <button class="seg-btn" data-mode="minimal">
             <span class="ico" data-icon="batteryLow"></span>
             <div class="seg-text">
@@ -69,7 +97,7 @@
           </button>
         </div>
 
-        <div class="hero-plan">
+        <div class="hero-plan stagger-item" style="--i:3">
           <div class="hero-plan-top">
             <div>
               <span id="plan-kicker" class="kicker-tag">SEU PLANO DE AGORA · 35 MIN</span>
@@ -84,15 +112,15 @@
           <ol id="plan-steps" class="step-list"></ol>
 
           <div class="hero-plan-footer">
-            <button id="btn-start-session" class="btn btn-primary btn-lg">
-              <span class="ico sm" data-icon="play"></span>
+            <button id="btn-start-session" class="btn-pill-studio">
+              <span class="btn-orb"><span class="ico sm" data-icon="play"></span></span>
               <span id="btn-start-label">Iniciar Sessão Agora</span>
             </button>
             <button id="btn-add-block" class="btn btn-subtle">+1 bloco manual</button>
           </div>
         </div>
 
-        <div class="metrics-strip">
+        <div class="metrics-strip stagger-item" style="--i:4">
           <div class="metric-cell">
             <span class="metric-label">ORÇAMENTO SEMANAL</span>
             <div class="metric-val-row">
@@ -402,6 +430,29 @@
           <button id="btn-save-insight" class="btn btn-primary btn-sm">Salvar</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Celebração vetorial de ciclo único (repeat: false — estilo Lottie/Duolingo sóbria) -->
+  <div id="celebration-overlay" class="celebration-overlay hidden" aria-hidden="true">
+    <div class="celebration-card">
+      <svg class="celebration-svg" viewBox="0 0 120 120" fill="none">
+        <circle class="cel-ring" cx="60" cy="60" r="46" stroke="#34d399" stroke-width="3" />
+        <circle class="cel-glow" cx="60" cy="60" r="46" fill="rgba(52, 211, 153, 0.12)" />
+        <path class="cel-check" d="M38 62 L53 77 L84 44" stroke="#34d399" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+        <g class="cel-sparks" stroke="#a5b4fc" stroke-width="2.5" stroke-linecap="round">
+          <line x1="60" y1="6" x2="60" y2="14" />
+          <line x1="60" y1="106" x2="60" y2="114" />
+          <line x1="6" y1="60" x2="14" y2="60" />
+          <line x1="106" y1="60" x2="114" y2="60" />
+          <line x1="22" y1="22" x2="28" y2="28" />
+          <line x1="92" y1="92" x2="98" y2="98" />
+          <line x1="98" y1="22" x2="92" y2="28" />
+          <line x1="28" y1="92" x2="22" y2="98" />
+        </g>
+      </svg>
+      <strong id="celebration-title">Aula concluída</strong>
+      <span id="celebration-sub" class="muted small">Revisões D+3 · D+14 · D+30 agendadas</span>
     </div>
   </div>
 
