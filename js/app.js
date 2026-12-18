@@ -222,7 +222,37 @@
     return { mod: COURSE.modules[0], lesson: COURSE.modules[0].lessons[0] };
   }
 
-  // ---------- Navegação ----------
+  // ---------- Pílula deslizante física (Navbar, Energia, Etapas) ----------
+  function ensureSlidingPill(container) {
+    if (!container) return null;
+    let pill = container.querySelector(":scope > .sliding-pill");
+    if (!pill) {
+      pill = document.createElement("div");
+      pill.className = "sliding-pill";
+      container.prepend(pill);
+    }
+    return pill;
+  }
+
+  function moveSlidingPill(containerSelector, activeSelector) {
+    const container = document.querySelector(containerSelector);
+    if (!container) return;
+    const active = container.querySelector(activeSelector);
+    const pill = ensureSlidingPill(container);
+    if (!active || !pill) return;
+    const cRect = container.getBoundingClientRect();
+    const aRect = active.getBoundingClientRect();
+    if (aRect.width === 0) return;
+    pill.style.width = `${aRect.width}px`;
+    pill.style.height = `${aRect.height}px`;
+    pill.style.top = `${aRect.top - cRect.top}px`;
+    pill.style.transform = `translateX(${aRect.left - cRect.left}px)`;
+  }
+
+  // ---------- Navegação com Transição Simultânea Direcional (Sai + Entra) ----------
+  const TAB_ORDER = ["today", "notebook", "reviews", "insights", "curriculum"];
+  let activeTabName = "today";
+
   function closeAllPopovers() {
     document.querySelectorAll(".dock-popover").forEach((p) => p.classList.add("hidden"));
   }
@@ -230,18 +260,56 @@
   function switchTab(tabName) {
     closeAllPopovers();
     if (zenMode && tabName !== "notebook") setZenMode(false);
-    document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-    const targetView = document.getElementById(`view-${tabName}`);
-    const targetBtn = document.querySelector(`.nav-btn[data-tab="${tabName}"]`);
-    if (targetView) targetView.classList.add("active");
-    if (targetBtn) targetBtn.classList.add("active");
+    if (tabName === activeTabName && document.getElementById(`view-${tabName}`)?.classList.contains("active")) {
+      return;
+    }
 
+    const oldIdx = TAB_ORDER.indexOf(activeTabName);
+    const newIdx = TAB_ORDER.indexOf(tabName);
+    const goingRight = newIdx >= oldIdx;
+
+    const oldView = document.getElementById(`view-${activeTabName}`);
+    const newView = document.getElementById(`view-${tabName}`);
+    activeTabName = tabName;
+
+    // Atualiza navbar e desliza a pílula
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+    moveSlidingPill(".topnav", ".nav-btn.active");
+
+    // Limpa classes antigas em outras views
+    document.querySelectorAll(".view").forEach((v) => {
+      if (v !== oldView && v !== newView) {
+        v.classList.remove("active", "leaving", "leaving-left", "leaving-right", "entering-left", "entering-right");
+      }
+    });
+
+    // Renderiza conteúdo da nova view antes de animar entrada
     if (tabName === "today") renderToday();
     if (tabName === "notebook") renderNotebook();
     if (tabName === "reviews") renderReviews();
     if (tabName === "insights") renderInsights();
     if (tabName === "curriculum") renderCurriculum();
+
+    if (oldView && oldView !== newView) {
+      oldView.classList.remove("active");
+      oldView.classList.add("leaving", goingRight ? "leaving-left" : "leaving-right");
+      clearTimeout(oldView._leaveTimer);
+      oldView._leaveTimer = setTimeout(() => {
+        oldView.classList.remove("leaving", "leaving-left", "leaving-right");
+      }, 290);
+    }
+
+    if (newView) {
+      newView.classList.remove("leaving", "leaving-left", "leaving-right", "active");
+      newView.classList.add(goingRight ? "entering-right" : "entering-left");
+      void newView.offsetWidth;
+      requestAnimationFrame(() => {
+        newView.classList.remove("entering-right", "entering-left");
+        newView.classList.add("active");
+        if (tabName === "today") moveSlidingPill(".energy-segmented", ".seg-btn.selected");
+        if (tabName === "notebook") moveSlidingPill(".stage-pills", ".stage-tab.active");
+      });
+    }
   }
 
   // ---------- Tela Cheia Zen ----------
@@ -374,6 +442,7 @@
     document.querySelectorAll(".seg-btn").forEach((b) => {
       b.classList.toggle("selected", b.dataset.mode === state.energyMode);
     });
+    requestAnimationFrame(() => moveSlidingPill(".energy-segmented", ".seg-btn.selected"));
 
     const due = getDueReviews();
     const navBadge = document.getElementById("nav-due-dot");
@@ -553,6 +622,7 @@
     document.querySelectorAll(".stage-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.stage === state.activeStage);
     });
+    requestAnimationFrame(() => moveSlidingPill(".stage-pills", ".stage-tab.active"));
 
     const stageHints = {
       antes: "Pretesting (2 min): 2 perguntas ou 1 problema real antes do play.",
@@ -926,9 +996,22 @@
     document.querySelectorAll(".nav-btn").forEach((btn) => (btn.onclick = () => switchTab(btn.dataset.tab)));
     document.querySelectorAll(".seg-btn").forEach((btn) => {
       btn.onclick = async () => {
+        if (state.energyMode === btn.dataset.mode) return;
         state.energyMode = btn.dataset.mode;
+        const hero = document.querySelector(".hero-plan");
+        if (hero) {
+          hero.style.transition = "opacity 0.16s ease, transform 0.18s ease";
+          hero.style.opacity = "0.35";
+          hero.style.transform = "translateY(4px)";
+        }
         await persistState();
-        renderToday();
+        setTimeout(() => {
+          renderToday();
+          if (hero) {
+            hero.style.opacity = "1";
+            hero.style.transform = "translateY(0)";
+          }
+        }, 110);
       };
     });
     document.getElementById("btn-add-block").onclick = () => addStudyBlock(1, "Bloco manual");
@@ -1141,7 +1224,17 @@
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
+    window.addEventListener("resize", () => {
+      moveSlidingPill(".topnav", ".nav-btn.active");
+      moveSlidingPill(".energy-segmented", ".seg-btn.selected");
+      moveSlidingPill(".stage-pills", ".stage-tab.active");
+    });
+
     renderToday();
+    requestAnimationFrame(() => {
+      moveSlidingPill(".topnav", ".nav-btn.active");
+      moveSlidingPill(".energy-segmented", ".seg-btn.selected");
+    });
   }
 
   window.addEventListener("DOMContentLoaded", init);

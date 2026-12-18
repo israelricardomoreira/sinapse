@@ -87,6 +87,7 @@ body {
 .brand-divider, .brand-sub { color: var(--muted); font-size: 0.8rem; }
 
 .topnav {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -96,6 +97,8 @@ body {
   padding: 3px;
 }
 .nav-btn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -107,11 +110,25 @@ body {
   font-weight: 500;
   font-size: 0.83rem;
   cursor: pointer;
-  transition: background 0.18s var(--ease), color 0.18s var(--ease), transform 0.12s var(--ease);
+  transition: color 0.22s var(--ease), transform 0.12s var(--ease);
 }
 .nav-btn:hover { color: var(--text); }
 .nav-btn:active { transform: scale(0.96); }
-.nav-btn.active { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.nav-btn.active { color: var(--text); }
+
+/* Pílula deslizante física compartilhada (Navbar, Energia, Etapas) */
+.sliding-pill {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: calc(100% - 6px);
+  border-radius: 8px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border-strong), 0 4px 14px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), width 0.32s cubic-bezier(0.22, 1, 0.36, 1), height 0.32s cubic-bezier(0.22, 1, 0.36, 1), top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .nav-badge {
   background: var(--accent);
   color: #09090b;
@@ -123,10 +140,52 @@ body {
 
 .topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
-.container { max-width: 1160px; margin: 0 auto; padding: 18px; }
+.container { position: relative; max-width: 1160px; margin: 0 auto; padding: 18px; overflow-x: clip; }
 .container:has(#view-notebook.active) { max-width: 100%; padding: 12px 16px; }
-.view { display: none; }
-.view.active { display: block; animation: fadeSlideUp 0.22s var(--ease); }
+
+/* Transição simultânea real (enquanto uma tela sai, a outra entra) */
+.view {
+  display: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.view.active {
+  display: block;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 0.30s cubic-bezier(0.22, 1, 0.36, 1), transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.view.entering-right {
+  display: block;
+  opacity: 0;
+  transform: translateX(28px);
+}
+.view.entering-left {
+  display: block;
+  opacity: 0;
+  transform: translateX(-28px);
+}
+.view.leaving {
+  display: block;
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  right: 18px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.view.leaving-left { transform: translateX(-28px); }
+.view.leaving-right { transform: translateX(28px); }
+
+/* Crossfade suave ao trocar modo de energia no plano */
+.hero-plan-body {
+  transition: opacity 0.20s var(--ease), transform 0.24s var(--ease);
+}
+.hero-plan-body.swapping {
+  opacity: 0;
+  transform: translateY(5px);
+}
 
 /* Tipografia & Utilidades */
 h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: -0.02em; }
@@ -202,6 +261,7 @@ textarea { width: 100%; resize: vertical; }
 .cockpit-headline { font-size: 1.72rem; font-weight: 600; letter-spacing: -0.03em; margin-bottom: 18px; }
 
 .energy-segmented {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
@@ -211,6 +271,8 @@ textarea { width: 100%; resize: vertical; }
   padding: 5px;
 }
 .seg-btn {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -221,17 +283,12 @@ textarea { width: 100%; resize: vertical; }
   color: var(--muted);
   text-align: left;
   cursor: pointer;
-  transition: all 0.2s var(--ease);
+  transition: color 0.22s var(--ease), transform 0.12s var(--ease);
 }
-.seg-btn:hover { color: var(--text-2); background: rgba(255, 255, 255, 0.02); }
+.seg-btn:hover { color: var(--text-2); }
 .seg-btn:active { transform: scale(0.98); }
-.seg-btn.selected {
-  background: var(--surface-2);
-  color: var(--text);
-  border-color: var(--border-strong);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-}
-.seg-btn.selected .ico { color: var(--accent); }
+.seg-btn.selected { color: var(--text); }
+.seg-btn.selected .ico { color: var(--accent); transition: color 0.25s var(--ease); }
 .seg-text { display: flex; flex-direction: column; gap: 2px; }
 .seg-text strong { font-size: 0.9rem; font-weight: 600; color: inherit; }
 .seg-text span { font-size: 0.75rem; color: var(--muted); }
@@ -310,16 +367,18 @@ textarea { width: 100%; resize: vertical; }
 
 .stage-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .stage-pills {
+  position: relative;
   display: inline-flex; background: var(--surface); border: 1px solid var(--border);
   border-radius: 10px; padding: 3px; gap: 2px;
 }
 .stage-tab {
+  position: relative; z-index: 1;
   background: transparent; color: var(--muted); border: none;
   padding: 6px 14px; border-radius: 7px; font-weight: 500; font-size: 0.82rem; cursor: pointer;
-  transition: all 0.16s var(--ease);
+  transition: color 0.2s var(--ease), transform 0.12s var(--ease);
 }
 .stage-tab:active { transform: scale(0.96); }
-.stage-tab.active { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.stage-tab.active { color: var(--text); }
 .stage-guide-inline { font-size: 0.8rem; color: var(--muted); }
 
 /* Dock Flutuante Minimalista */

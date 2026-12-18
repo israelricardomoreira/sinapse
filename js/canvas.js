@@ -460,33 +460,103 @@
         return;
       }
 
-      // Pincéis orgânicos com motor Freehand (Tinteiro, Esferográfica, Lápis)
-      let thinning = 0.62;
-      let streamline = 0.45;
-      let alpha = 1;
-      let sizeMult = 1.15;
-
+      // 1. ESFEROGRÁFICA — traço técnico 100% uniforme e nítido (sem variação de espessura)
       if (s.tool === "ballpoint" || s.tool === "pen") {
-        thinning = 0.22;
-        streamline = 0.35;
-        sizeMult = 0.95;
-      } else if (s.tool === "pencil") {
-        thinning = 0.45;
-        streamline = 0.25;
-        alpha = 0.72;
-        sizeMult = 1.05;
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(1.3, s.size * 0.72);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        if (pts.length === 1) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(pts[0].x, pts[0].y, ctx.lineWidth / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const mx = (pts[i].x + pts[i + 1].x) / 2;
+            const my = (pts[i].y + pts[i + 1].y) / 2;
+            ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+          }
+          ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+          ctx.stroke();
+        }
+        ctx.restore();
+        return;
       }
 
-      ctx.globalAlpha = alpha;
+      // 2. LÁPIS — grafite texturizado com granulação orgânica (múltiplos grãos/fios por segmento)
+      if (s.tool === "pencil") {
+        ctx.fillStyle = col;
+        const baseW = Math.max(2.2, s.size * 1.15);
+        for (let i = 0; i < pts.length; i++) {
+          const p0 = i > 0 ? pts[i - 1] : pts[i];
+          const p1 = pts[i];
+          const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          const steps = Math.max(1, Math.ceil(dist / 2.2));
+          const press = p1.p || 0.5;
+          for (let st = 0; st < steps; st++) {
+            const t = st / steps;
+            const cx = p0.x + (p1.x - p0.x) * t;
+            const cy = p0.y + (p1.y - p0.y) * t;
+            // Textura determinística baseada na coordenada (não pisca ao redesenhar!)
+            const seed = Math.sin(cx * 12.9898 + cy * 78.233) * 43758.5453;
+            for (let g = 0; g < 5; g++) {
+              const r1 = (Math.sin(seed + g * 1.7) * 0.5);
+              const r2 = (Math.cos(seed + g * 2.9) * 0.5);
+              const r3 = Math.abs(Math.sin(seed + g * 4.1));
+              ctx.globalAlpha = Math.min(0.68, (0.14 + press * 0.42) * (0.45 + r3 * 0.55));
+              const gx = cx + r1 * baseW * 1.5;
+              const gy = cy + r2 * baseW * 1.5;
+              const gr = 0.65 + r3 * (baseW * 0.32);
+              ctx.fillRect(gx, gy, gr, gr);
+            }
+          }
+        }
+        ctx.restore();
+        return;
+      }
+
+      // 3. TINTEIRO (fountain) — pena caligráfica chanfrada em ~38° + pressão acentuada (fino na subida, largo na descida)
+      ctx.globalAlpha = 1;
       ctx.fillStyle = col;
-      const outline = Freehand.getStrokeOutline(pts, {
-        size: s.size * sizeMult,
-        thinning,
-        smoothing: 0.5,
-        streamline,
-        simulatePressure: !!s.simulatePressure
-      });
-      Freehand.drawPolygonPath(ctx, outline);
+      const nibAngle = -Math.PI / 5; // ~ -36 graus (pena clássica)
+      const cosA = Math.cos(nibAngle);
+      const sinA = Math.sin(nibAngle);
+      const maxNib = Math.max(3.6, s.size * 1.85);
+
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.ellipse(pts[0].x, pts[0].y, maxNib * 0.45, maxNib * 0.16, nibAngle, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      // Desenha fita caligráfica contínua (quadriláteros entre pontos com ponta chanfrada)
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const pr0 = 0.45 + (p0.p || 0.5) * 1.05;
+        const pr1 = 0.45 + (p1.p || 0.5) * 1.05;
+        const w0 = (maxNib * pr0) / 2;
+        const w1 = (maxNib * pr1) / 2;
+
+        const dx0 = cosA * w0;
+        const dy0 = sinA * w0;
+        const dx1 = cosA * w1;
+        const dy1 = sinA * w1;
+
+        ctx.beginPath();
+        ctx.moveTo(p0.x - dx0, p0.y - dy0);
+        ctx.lineTo(p0.x + dx0, p0.y + dy0);
+        ctx.lineTo(p1.x + dx1, p1.y + dy1);
+        ctx.lineTo(p1.x - dx1, p1.y - dy1);
+        ctx.closePath();
+        ctx.fill();
+      }
       ctx.restore();
     }
 
