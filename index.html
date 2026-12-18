@@ -2,11 +2,11 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0" />
+  <meta name="theme-color" content="#09090b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>Sinapse — Caderno Inteligente MBA PUCRS</title>
+  <title>Sinapse — Studio de Estudos MBA</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="stylesheet" href="./styles.css" />
@@ -15,208 +15,406 @@
   <header class="topbar">
     <div class="brand">
       <img src="./icon.svg" alt="Sinapse" class="brand-icon" />
-      <div>
-        <h1>Sinapse</h1>
-        <span class="subtitle">MBA Qualidade &amp; Processos · PUCRS</span>
-      </div>
+      <span class="brand-name">Sinapse</span>
+      <span class="brand-divider">/</span>
+      <span class="brand-sub">MBA PUCRS</span>
     </div>
-    <nav class="topnav">
-      <button class="nav-btn active" data-tab="today">Hoje</button>
-      <button class="nav-btn" data-tab="notebook">Caderno S Pen</button>
-      <button class="nav-btn" data-tab="reviews">Revisões</button>
-      <button class="nav-btn" data-tab="curriculum">Grade (25)</button>
+
+    <nav class="topnav" aria-label="Navegação principal">
+      <button class="nav-btn active" data-tab="today" aria-label="Hoje"><span class="ico" data-icon="home"></span><span class="nav-lbl">Hoje</span></button>
+      <button class="nav-btn" data-tab="notebook" aria-label="Caderno"><span class="ico" data-icon="penTool"></span><span class="nav-lbl">Caderno</span></button>
+      <button class="nav-btn" data-tab="reviews" aria-label="Revisões"><span class="ico" data-icon="repeat"></span><span class="nav-lbl">Revisões</span><span id="nav-due-dot" class="nav-badge hidden">0</span></button>
+      <button class="nav-btn" data-tab="insights" aria-label="Insights"><span class="ico" data-icon="sparkles"></span><span class="nav-lbl">Insights</span></button>
+      <button class="nav-btn" data-tab="curriculum" aria-label="Grade"><span class="ico" data-icon="layers"></span><span class="nav-lbl">Grade</span></button>
     </nav>
+
+    <div class="topbar-actions">
+      <a href="https://salavirtual.pucrs.br" target="_blank" rel="noopener" class="btn btn-subtle btn-sm hide-xs">
+        <span>PUCRS</span><span class="ico sm" data-icon="external"></span>
+      </a>
+      <button id="btn-quick-insight" class="btn btn-subtle btn-sm" title="Capturar insight rápido" aria-label="Novo Insight">
+        <span class="ico sm" data-icon="plus"></span><span class="hide-xs">Insight</span>
+      </button>
+    </div>
   </header>
 
   <main class="container">
-    <!-- VIEW 1: HOJE -->
+    <!-- VIEW 1: HOJE — COCKPIT DE AÇÃO IMEDIATA -->
     <section id="view-today" class="view active">
-      <div class="card">
-        <h2>Como você está agora?</h2>
-        <p class="muted">Sem horário rígido. Escolha sua energia de hoje — o app adapta o ritmo sem quebrar sua constância.</p>
-        <div class="energy-grid">
-          <button class="energy-card" data-mode="flying">
-            <span class="energy-dot green"></span>
-            <strong>Voando</strong>
-            <span>45–90 min · Aula + Recuperação à mão</span>
+      <div class="cockpit-wrap">
+        <div class="cockpit-eyebrow">SESSÃO DE ESTUDO</div>
+        <h2 class="cockpit-headline">Como está sua cabeça agora?</h2>
+
+        <div class="energy-segmented" role="radiogroup" aria-label="Nível de energia">
+          <button class="seg-btn" data-mode="minimal">
+            <span class="ico" data-icon="batteryLow"></span>
+            <div class="seg-text">
+              <strong>Piso Mínimo</strong>
+              <span>10 min · Sem aula pesada</span>
+            </div>
           </button>
-          <button class="energy-card selected" data-mode="normal">
-            <span class="energy-dot yellow"></span>
-            <strong>Normal</strong>
-            <span>25–40 min · 1 parte + esquema rápido</span>
+          <button class="seg-btn selected" data-mode="normal">
+            <span class="ico" data-icon="activity"></span>
+            <div class="seg-text">
+              <strong>Normal</strong>
+              <span>35 min · 1 parte + esquema</span>
+            </div>
           </button>
-          <button class="energy-card" data-mode="minimal">
-            <span class="energy-dot red"></span>
-            <strong>Piso Mínimo</strong>
-            <span>5–10 min · Só 1 revisão ou 3 linhas</span>
+          <button class="seg-btn" data-mode="flying">
+            <span class="ico" data-icon="zap"></span>
+            <div class="seg-text">
+              <strong>Voando</strong>
+              <span>60 min · Ritmo forte</span>
+            </div>
           </button>
         </div>
-      </div>
 
-      <div class="grid-2">
-        <div class="card">
-          <div class="row-between">
-            <h3>Orçamento da Semana</h3>
-            <strong id="week-blocks-label">0 / 6 blocos</strong>
+        <div class="hero-plan">
+          <div class="hero-plan-top">
+            <div>
+              <span id="plan-kicker" class="kicker-tag">SEU PLANO DE AGORA · 35 MIN</span>
+              <h3 id="plan-title" class="hero-title">Carregando próxima aula...</h3>
+              <p id="plan-subtitle" class="muted"></p>
+            </div>
+            <a href="https://salavirtual.pucrs.br" target="_blank" rel="noopener" class="btn btn-subtle btn-sm">
+              <span>Abrir PUCRS</span><span class="ico sm" data-icon="external"></span>
+            </a>
           </div>
-          <div class="progress-track">
-            <div id="week-progress-bar" class="progress-fill" style="width:0%"></div>
-          </div>
-          <div class="row-between mt-12">
-            <span id="buffer-badge" class="pill pill-neutral">Banco de folga: 0</span>
-            <button id="btn-add-block" class="btn btn-ghost btn-sm">+1 Bloco (45m)</button>
+
+          <ol id="plan-steps" class="step-list"></ol>
+
+          <div class="hero-plan-footer">
+            <button id="btn-start-session" class="btn btn-primary btn-lg">
+              <span class="ico sm" data-icon="play"></span>
+              <span id="btn-start-label">Iniciar Sessão Agora</span>
+            </button>
+            <button id="btn-add-block" class="btn btn-subtle">+1 bloco manual</button>
           </div>
         </div>
 
-        <div class="card highlight-card">
-          <div class="row-between">
-            <h3>Próxima Ação</h3>
-            <span id="today-due-count" class="pill pill-ok">0 revisões</span>
+        <div class="metrics-strip">
+          <div class="metric-cell">
+            <span class="metric-label">ORÇAMENTO SEMANAL</span>
+            <div class="metric-val-row">
+              <strong id="week-blocks-label">0 / 6 blocos</strong>
+              <span id="week-hours-label" class="muted mono">0.0h</span>
+            </div>
+            <div class="progress-track"><div id="week-progress-bar" class="progress-fill" style="width:0%"></div></div>
           </div>
-          <h4 id="recommended-title" class="mt-8">Carregando...</h4>
-          <p id="recommended-desc" class="muted"></p>
-          <button id="recommended-cta" class="btn btn-primary mt-12">Começar agora</button>
-        </div>
-      </div>
 
-      <div class="card">
-        <h3>Margem real até os próximos Testes Online</h3>
-        <div id="today-exams-list" class="stack mt-8"></div>
+          <div class="metric-cell">
+            <span class="metric-label">BANCO DE FOLGA</span>
+            <strong id="buffer-label">Equilibrado (0)</strong>
+            <span id="today-due-label" class="muted">0 revisões hoje</span>
+          </div>
+
+          <div class="metric-cell">
+            <span class="metric-label">PRÓXIMA PROVA</span>
+            <strong id="next-exam-name">—</strong>
+            <span id="next-exam-days" class="muted mono">—</span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- VIEW 2: CADERNO S PEN -->
-    <section id="view-notebook" class="view">
-      <div class="card compact">
-        <div class="nb-selectors">
+    <!-- VIEW 2: CADERNO S PEN (ESTÚDIO WIDE) -->
+    <section id="view-notebook" class="view view-wide">
+      <div class="nb-bar">
+        <div class="nb-bar-left">
           <select id="nb-module-select" aria-label="Disciplina"></select>
           <select id="nb-lesson-select" aria-label="Aula"></select>
-          <button id="btn-complete-lesson" class="btn btn-primary">Concluir aula → Agendar Revisões</button>
         </div>
-        <div class="nb-meta-row">
+        <div class="nb-bar-right">
           <div id="nb-parts-list" class="parts-row"></div>
-          <span id="nb-synapse-hint" class="muted"></span>
-        </div>
-        <div class="stage-tabs">
-          <button class="stage-tab" data-stage="antes">1. Antes (Pretesting)</button>
-          <button class="stage-tab active" data-stage="durante">2. Durante (Esquema)</button>
-          <button class="stage-tab" data-stage="depois">3. Depois (Recuperação à mão)</button>
-        </div>
-        <div id="stage-guide" class="stage-guide"></div>
-      </div>
-
-      <div class="ink-toolbar">
-        <div class="tool-group">
-          <button class="tool-btn active" data-tool="pen">Caneta</button>
-          <button class="tool-btn" data-tool="highlighter">Marca-texto</button>
-          <button class="tool-btn" data-tool="eraser">Borracha</button>
-        </div>
-
-        <div class="tool-group">
-          <button class="color-dot active" data-color="#1e293b" style="background:#1e293b" title="Preto"></button>
-          <button class="color-dot" data-color="#1d4ed8" style="background:#1d4ed8" title="Azul"></button>
-          <button class="color-dot" data-color="#dc2626" style="background:#dc2626" title="Vermelho"></button>
-          <button class="color-dot" data-color="#15803d" style="background:#15803d" title="Verde"></button>
-          <button class="color-dot" data-color="#eab308" style="background:#eab308" title="Amarelo"></button>
-          <button class="color-dot" data-color="#f8fafc" style="background:#f8fafc;border:1px solid #64748b" title="Branco (papel escuro)"></button>
-        </div>
-
-        <div class="tool-group">
-          <label class="inline-label">Traço <input id="pen-size" type="range" min="1.4" max="7" step="0.4" value="2.6" /></label>
-          <select id="paper-style" aria-label="Pauta">
-            <option value="dotted">Pontilhado</option>
-            <option value="lined">Pautado</option>
-            <option value="grid">Quadriculado</option>
-            <option value="blank">Liso</option>
-          </select>
-          <select id="paper-theme" aria-label="Cor da folha">
-            <option value="paper">Folha Clara</option>
-            <option value="dark">Folha Escura</option>
-          </select>
-          <label class="toggle-chip" title="Ignora toque de dedo na folha (rejeição de palma para S Pen)">
-            <input id="toggle-pen-only" type="checkbox" checked />
-            Só S Pen
-          </label>
-        </div>
-
-        <div class="tool-group">
-          <button id="btn-undo" class="tool-btn">Desfazer</button>
-          <button id="btn-redo" class="tool-btn">Refazer</button>
-          <button id="btn-clear-page" class="tool-btn danger">Limpar</button>
-        </div>
-
-        <div class="tool-group right">
-          <button id="btn-prev-page" class="tool-btn">◀</button>
-          <span id="page-indicator" class="page-ind">Pág. 1 / 1</span>
-          <button id="btn-next-page" class="tool-btn">+ / ▶</button>
-          <button id="btn-export-ai" class="btn btn-ok btn-sm">Exportar p/ IA (PNG)</button>
-          <span id="save-status" class="muted small">Salvo offline ✓</span>
+          <button id="btn-complete-lesson" class="btn btn-subtle btn-sm">
+            <span class="ico sm" data-icon="check"></span>
+            <span id="btn-complete-label">Concluir aula</span>
+          </button>
         </div>
       </div>
 
-      <div class="canvas-shell">
+      <div class="stage-strip">
+        <div class="stage-pills">
+          <button class="stage-tab" data-stage="antes">1. Antes</button>
+          <button class="stage-tab active" data-stage="durante">2. Durante</button>
+          <button class="stage-tab" data-stage="depois">3. Depois</button>
+        </div>
+        <span id="stage-guide" class="stage-guide-inline"></span>
+      </div>
+
+      <!-- DOCK FLUTUANTE MINIMALISTA -->
+      <div id="ink-dock" class="ink-dock">
+        <div class="dock-group">
+          <button class="ico-btn active" data-tool="fountain" title="Caneta Tinteiro"><span class="ico" data-icon="penTool"></span></button>
+          <button class="ico-btn" data-tool="ballpoint" title="Esferográfica"><span class="ico" data-icon="penLine"></span></button>
+          <button class="ico-btn" data-tool="pencil" title="Lápis"><span class="ico" data-icon="pencil"></span></button>
+          <button class="ico-btn" data-tool="highlighter" title="Marca-texto"><span class="ico" data-icon="highlighter"></span></button>
+          <button class="ico-btn" data-tool="eraser" title="Borracha (ou botão lateral da S Pen)"><span class="ico" data-icon="eraser"></span></button>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-group">
+          <button class="ico-btn" data-tool="arrow" title="Seta"><span class="ico" data-icon="arrowUpRight"></span></button>
+          <button class="ico-btn" data-tool="line" title="Linha reta"><span class="ico" data-icon="slash"></span></button>
+          <button class="ico-btn" data-tool="rect" title="Retângulo"><span class="ico" data-icon="square"></span></button>
+          <button class="ico-btn" data-tool="ellipse" title="Círculo / Elipse"><span class="ico" data-icon="circle"></span></button>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <!-- 3 cores rápidas direto no dock + popover com paleta completa & espessura -->
+        <div class="dock-group pop-anchor">
+          <button class="quick-dot active" data-color="#f8fafc" style="background:#f8fafc" title="Branco/Preto adaptativo"></button>
+          <button class="quick-dot" data-color="#60a5fa" style="background:#60a5fa" title="Azul"></button>
+          <button class="quick-dot" data-color="#fbbf24" style="background:#fbbf24" title="Âmbar"></button>
+          <button id="btn-pop-style" class="ico-btn sm" title="Mais cores e espessura">
+            <span class="ico sm" data-icon="sliders"></span>
+          </button>
+          <div id="pop-style" class="dock-popover hidden">
+            <div class="pop-label">Paleta completa</div>
+            <div class="swatch-row">
+              <button class="color-dot active" data-color="#f8fafc" style="background:#f8fafc" title="Branco/Preto"></button>
+              <button class="color-dot" data-color="#60a5fa" style="background:#60a5fa" title="Azul"></button>
+              <button class="color-dot" data-color="#38bdf8" style="background:#38bdf8" title="Ciano"></button>
+              <button class="color-dot" data-color="#34d399" style="background:#34d399" title="Esmeralda"></button>
+              <button class="color-dot" data-color="#fbbf24" style="background:#fbbf24" title="Âmbar"></button>
+              <button class="color-dot" data-color="#f87171" style="background:#f87171" title="Coral"></button>
+              <button class="color-dot" data-color="#c084fc" style="background:#c084fc" title="Violeta"></button>
+            </div>
+            <div class="pop-label mt-10">Espessura do traço</div>
+            <div class="size-row">
+              <button class="size-pill" data-size="2.0">Fina</button>
+              <button class="size-pill active" data-size="3.2">Média</button>
+              <button class="size-pill" data-size="5.2">Grossa</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Popover de Papel / Templates / S Pen -->
+        <div class="dock-group pop-anchor">
+          <button id="btn-pop-paper" class="ico-btn" title="Template de folha e S Pen">
+            <span class="ico" data-icon="grid"></span>
+          </button>
+          <div id="pop-paper" class="dock-popover hidden">
+            <div class="pop-label">Template da folha</div>
+            <select id="paper-style" aria-label="Template de folha">
+              <option value="dotted">Pontilhado</option>
+              <option value="lined">Pautado</option>
+              <option value="grid">Quadriculado</option>
+              <option value="blank">Liso</option>
+              <option value="cornell">Método Cornell</option>
+              <option value="ishikawa">Ishikawa (6M)</option>
+              <option value="dmaic">Quadro DMAIC</option>
+              <option value="matrix">Matriz 2×2</option>
+            </select>
+            <div class="row-between mt-10">
+              <span class="pop-row-lbl">Papel</span>
+              <button id="btn-paper-theme" class="btn btn-subtle btn-xs">Escuro</button>
+            </div>
+            <label class="row-between mt-10 toggle-row">
+              <span class="pop-row-lbl">Só S Pen (palma)</span>
+              <input id="toggle-pen-only" type="checkbox" checked />
+            </label>
+            <div class="row-between mt-10">
+              <span class="pop-row-lbl">Zoom</span>
+              <button id="btn-zoom" class="btn btn-subtle btn-xs mono">100%</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Popover Modo Professor (Voz) — nunca esmaga o canvas -->
+        <div class="dock-group pop-anchor">
+          <button id="btn-pop-voice" class="ico-btn" title="Modo Professor (explicação por voz)">
+            <span class="ico" data-icon="mic"></span>
+          </button>
+          <div id="pop-voice" class="dock-popover wide hidden">
+            <div class="row-between">
+              <div class="pop-label" style="margin:0">Modo Professor (Voz)</div>
+              <div class="row-gap">
+                <button id="btn-voice-toggle" class="btn btn-primary btn-xs">Gravar</button>
+                <button id="btn-voice-clear" class="btn btn-ghost btn-xs">Limpar</button>
+              </div>
+            </div>
+            <textarea id="voice-transcript" class="mt-8" rows="4" placeholder="Explique em voz alta o que desenhou na folha. O texto vai junto quando você exportar para a IA..."></textarea>
+          </div>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-group">
+          <button id="btn-undo" class="ico-btn" title="Desfazer"><span class="ico" data-icon="undo"></span></button>
+          <button id="btn-redo" class="ico-btn" title="Refazer"><span class="ico" data-icon="redo"></span></button>
+          <button id="btn-clear-page" class="ico-btn danger" title="Limpar folha"><span class="ico" data-icon="trash"></span></button>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <div class="dock-group">
+          <button id="btn-timer" class="chip-btn mono" title="Clique inicia/pausa · Duplo clique alterna 35m / 60m / 10m">
+            <span class="ico sm" data-icon="timer"></span><span id="timer-text">35:00</span>
+          </button>
+          <button id="btn-prev-page" class="ico-btn sm" title="Página anterior"><span class="ico sm" data-icon="chevronLeft"></span></button>
+          <span id="page-indicator" class="page-ind mono">1/1</span>
+          <button id="btn-next-page" class="ico-btn sm" title="Próxima / Nova página"><span class="ico sm" data-icon="chevronRight"></span></button>
+
+          <!-- Popover Exportar IA (com escolha clara, sem sobrescrever clipboard de surpresa) -->
+          <div class="pop-anchor">
+            <button id="btn-pop-export" class="chip-btn accent" title="Exportar folha para o Cérebro IA">
+              <span class="ico sm" data-icon="download"></span><span>IA</span>
+            </button>
+            <div id="pop-export" class="dock-popover align-right wide hidden">
+              <div class="pop-label">Enviar para o Cérebro IA</div>
+              <p id="export-preview-text" class="muted small" style="margin:0 0 10px"></p>
+              <div class="stack">
+                <button id="btn-export-both" class="btn btn-primary btn-sm">Baixar PNG + Copiar Prompt</button>
+                <div class="row-gap">
+                  <button id="btn-export-png-only" class="btn btn-subtle btn-xs" style="flex:1">Só baixar PNG</button>
+                  <button id="btn-export-prompt-only" class="btn btn-subtle btn-xs" style="flex:1">Só copiar prompt</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-fullscreen" class="ico-btn primary-ico" title="Tela Cheia">
+            <span class="ico" data-icon="maximize"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Controles flutuantes discretos (disponíveis no Caderno para recolher dock ou sair do Zen) -->
+      <div id="zen-floating-controls" class="zen-floating">
+        <button id="btn-zen-toggle-dock" class="zen-fab" title="Mostrar ou ocultar barra de ferramentas"><span class="ico" data-icon="sliders"></span></button>
+        <button id="btn-zen-insight" class="zen-fab zen-only hidden" title="Novo Insight"><span class="ico" data-icon="sparkles"></span></button>
+        <button id="btn-zen-exit" class="zen-fab danger zen-only hidden" title="Sair da Tela Cheia"><span class="ico" data-icon="minimize"></span></button>
+      </div>
+
+      <div id="canvas-shell" class="canvas-shell">
         <canvas id="ink-canvas"></canvas>
+      </div>
+      <div class="canvas-footer">
+        <span id="nb-synapse-hint" class="muted small"></span>
+        <span id="save-status" class="muted small mono">Salvo offline</span>
       </div>
     </section>
 
     <!-- VIEW 3: REVISÕES ESPAÇADAS -->
     <section id="view-reviews" class="view">
-      <div class="card">
-        <h2>Revisões Espaçadas de Hoje (D+3 · D+14 · D+30)</h2>
-        <p class="muted">Puxe da memória <strong>sem olhar o caderno</strong>. O esforço de lembrar é o que grava no longo prazo.</p>
-        <div id="reviews-due-list" class="stack mt-12"></div>
+      <div class="section-head">
+        <div>
+          <h2>Revisões Espaçadas</h2>
+          <p class="muted">Puxe da memória sem consultar o caderno (D+3 · D+14 · D+30).</p>
+        </div>
       </div>
 
-      <div id="review-practice-box" class="card hidden">
+      <div id="reviews-due-list" class="stack mt-12"></div>
+
+      <div id="review-practice-box" class="card mt-16 hidden">
         <div class="row-between">
           <h3 id="review-practice-title">Prática de Recuperação</h3>
-          <button id="btn-rev-clear" class="btn btn-ghost btn-sm">Limpar rascunho</button>
+          <button id="btn-rev-clear" class="btn btn-subtle btn-sm">Limpar rascunho</button>
         </div>
         <p id="review-practice-hint" class="muted mt-8"></p>
         <div class="canvas-shell mini mt-12">
           <canvas id="review-ink-canvas"></canvas>
         </div>
         <div class="row-between mt-12">
-          <span class="muted">Como foi sua lembrança de cabeça?</span>
-          <div class="tool-group">
+          <span class="muted small">Como foi sua lembrança?</span>
+          <div class="row-gap">
             <button id="btn-rev-forgot" class="btn btn-danger btn-sm">Esqueci (+2d)</button>
-            <button id="btn-rev-partial" class="btn btn-ghost btn-sm">Parcial</button>
-            <button id="btn-rev-good" class="btn btn-ok btn-sm">Lembrei bem ✓</button>
+            <button id="btn-rev-partial" class="btn btn-subtle btn-sm">Parcial</button>
+            <button id="btn-rev-good" class="btn btn-ok btn-sm">Lembrei bem</button>
           </div>
         </div>
       </div>
 
-      <div class="card">
-        <h3>Próximas revisões na fila</h3>
-        <div id="reviews-upcoming-list" class="stack mt-8"></div>
+      <div class="card mt-16">
+        <h3>Próximas na fila <span class="muted small" style="font-weight:400">(clique para abrir a aula)</span></h3>
+        <div id="reviews-upcoming-list" class="stack mt-10"></div>
       </div>
     </section>
 
-    <!-- VIEW 4: GRADE E BACKUP -->
-    <section id="view-curriculum" class="view">
-      <div class="card">
-        <div class="row-between">
-          <div>
-            <h2>Grade Completa — 25 Módulos (Turma Dez/2026)</h2>
-            <p class="muted">Regra PUCRS: Testes Online >= 6,0 (janela de 2 meses) · Prova Final >= 6,0 · TCC >= 7,0</p>
-          </div>
-          <div class="tool-group">
-            <button id="btn-backup-json" class="btn btn-ghost btn-sm">Backup JSON</button>
-            <label class="btn btn-ghost btn-sm file-btn">
-              Restaurar JSON
-              <input id="input-restore-json" type="file" accept="application/json" hidden />
-            </label>
-          </div>
+    <!-- VIEW 4: INSIGHTS CRCO & TCC -->
+    <section id="view-insights" class="view">
+      <div class="section-head">
+        <div>
+          <h2>Insights — CRCO &amp; TCC</h2>
+          <p class="muted">Ideias capturadas durante as aulas para aplicar na prática ou virar capítulo do TCC.</p>
+        </div>
+        <div class="row-gap">
+          <button id="btn-copy-insights-md" class="btn btn-subtle btn-sm">Copiar Markdown</button>
         </div>
       </div>
-      <div id="curriculum-list" class="stack"></div>
+      <div class="filter-pills mt-12" id="insight-filters">
+        <button class="filter-pill active" data-filter="ALL">Todos</button>
+        <button class="filter-pill" data-filter="TCC">TCC</button>
+        <button class="filter-pill" data-filter="CRCO">CRCO</button>
+        <button class="filter-pill" data-filter="ENSINAR">Ensinar</button>
+      </div>
+      <div id="insights-list" class="stack mt-12"></div>
+    </section>
+
+    <!-- VIEW 5: GRADE AGRUPADA -->
+    <section id="view-curriculum" class="view">
+      <div class="section-head">
+        <div>
+          <h2>Grade Oficial — MBA PUCRS</h2>
+          <p class="muted">Turma Dez/2026 · Testes >= 6,0 (2 meses) · Prova Final >= 6,0 · TCC >= 7,0</p>
+        </div>
+        <div class="row-gap">
+          <button id="btn-backup-json" class="btn btn-subtle btn-sm">Backup JSON</button>
+          <label class="btn btn-subtle btn-sm file-btn">
+            Restaurar
+            <input id="input-restore-json" type="file" accept="application/json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="card mt-12">
+        <div class="row-between">
+          <span class="metric-label">PROGRESSO GERAL DO MBA</span>
+          <strong id="mba-overall-label" class="mono small">0 / 25 módulos</strong>
+        </div>
+        <div class="progress-track mt-8"><div id="mba-overall-bar" class="progress-fill" style="width:0%"></div></div>
+      </div>
+
+      <div id="curriculum-list" class="stack mt-16"></div>
     </section>
   </main>
 
-  <div id="toast" class="toast"></div>
+  <!-- MODAL INSIGHT RÁPIDO -->
+  <div id="insight-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="row-between">
+        <h3>Novo Insight</h3>
+        <button id="btn-close-insight" class="ico-btn sm"><span class="ico sm" data-icon="x"></span></button>
+      </div>
+      <div class="stack mt-12">
+        <select id="insight-module-select" aria-label="Disciplina do insight"></select>
+        <select id="insight-tag" aria-label="Categoria">
+          <option value="TCC">Ideia para o TCC</option>
+          <option value="CRCO">Aplicar no CRCO / SGQ</option>
+          <option value="ENSINAR">Conceito para ensinar</option>
+        </select>
+        <textarea id="insight-text" rows="4" placeholder="Escreva o insight em poucas linhas..."></textarea>
+        <div class="row-between">
+          <span class="muted small">Salvo offline no banco CRCO/TCC</span>
+          <button id="btn-save-insight" class="btn btn-primary btn-sm">Salvar</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
+  <!-- Toast com suporte a botão Desfazer -->
+  <div id="toast" class="toast">
+    <span id="toast-msg"></span>
+    <button id="toast-undo" class="toast-undo hidden">Desfazer</button>
+  </div>
+
+  <script src="./js/icons.js"></script>
   <script src="./js/course-data.js"></script>
   <script src="./js/storage.js"></script>
+  <script src="./js/freehand.js"></script>
   <script src="./js/canvas.js"></script>
   <script src="./js/app.js"></script>
 </body>

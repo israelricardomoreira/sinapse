@@ -1,25 +1,29 @@
-// Sinapse v1.0 — Lógica principal (Orçamento Semanal Elástico + Caderno S Pen + Revisões Espaçadas)
+// Sinapse v4.0 — Studio de Estudos MBA PUCRS
+// Cockpit 1 decisão + Estúdio S Pen Wide + Timer sonoro Web Audio (Date.now) + Grade agrupada + Insights com Desfazer
 
 (function () {
   const COURSE = window.SINAPSE_COURSE;
   const Storage = window.SinapseStorage;
+  const ICONS = window.SINAPSE_ICONS || {};
 
   const DEFAULT_STATE = {
-    energyMode: "normal", // flying | normal | minimal
+    energyMode: "normal",
     activeModuleId: "m02",
     activeLessonId: "a1",
-    activeStage: "durante", // antes | durante | depois
+    activeStage: "durante",
     activePageIndex: 0,
+    paperTheme: "dark",
     weeklyTarget: COURSE.weeklyTargetBlocks || 6,
     bufferBlocks: 0,
     lastWeekKey: null,
-    weeklyLogs: {}, // { "2026-W51": [ { date, blocks, mode, note } ] }
-    completedParts: {}, // { "m02:a1:p1": true }
-    completedLessons: {}, // { "m02:a1": "2026-12-17" }
-    examGrades: {}, // { "m02": 9.0 }
-    reviews: [], // [ { id, moduleId, lessonId, label, dueDate, stage: "D+3"|"D+14"|"D+30", done: false } ]
-    pretestingNotes: {}, // { "m02:a1": "perguntas..." }
-    pageCounts: {} // { "m02:a1:durante": 1 }
+    weeklyLogs: {},
+    completedParts: {},
+    completedLessons: {},
+    examGrades: {},
+    reviews: [],
+    voiceNotes: {},
+    insights: [],
+    pageCounts: {}
   };
 
   let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
@@ -28,13 +32,71 @@
   let activeReviewId = null;
   let saveTimer = null;
 
+  // UI efêmera
+  let zenMode = false;
+  let zoomLevel = 1;
+  let activeInsightFilter = "ALL";
+  let lastDeletedInsight = null;
+
+  // Timer preciso via Date.now() + Sino suave Web Audio (sem vibração — Tab S9 FE não vibra)
+  const timerPresets = [35, 60, 10];
+  let timerPresetIdx = 0;
+  let timerRemaining = 35 * 60;
+  let timerEndAt = null;
+  let timerInterval = null;
+  let speechRec = null;
+  let isRecordingVoice = false;
+
+  // ---------- Ícones SVG ----------
+  function hydrateIcons(root = document) {
+    root.querySelectorAll("[data-icon]").forEach((el) => {
+      const key = el.dataset.icon;
+      if (ICONS[key]) el.innerHTML = ICONS[key];
+    });
+  }
+
+  // ---------- Som suave de sino (Web Audio API, 100% offline) ----------
+  function playGentleChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99]; // Dó5, Mi5, Sol5 (acorde suave)
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 1.1);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 1.15);
+      });
+    } catch (_) {}
+  }
+
+  function requestNotificationPermission() {
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+  }
+
+  function sendSystemNotification(title, body) {
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        new Notification(title, { body, icon: "./icon.svg" });
+      } catch (_) {}
+    }
+  }
+
   // ---------- Helpers de Data ----------
   function todayISO() {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
   function addDaysISO(iso, days) {
@@ -48,9 +110,7 @@
     if (!fromISO || !toISO) return null;
     const [y1, m1, d1] = fromISO.split("-").map(Number);
     const [y2, m2, d2] = toISO.split("-").map(Number);
-    const t1 = new Date(y1, m1 - 1, d1).getTime();
-    const t2 = new Date(y2, m2 - 1, d2).getTime();
-    return Math.round((t2 - t1) / 86400000);
+    return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
   }
 
   function formatBR(iso) {
@@ -68,24 +128,35 @@
     return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
   }
 
-  function showToast(msg) {
+  function showToast(msg, onUndo = null) {
     const el = document.getElementById("toast");
-    if (!el) return;
-    el.textContent = msg;
+    const msgEl = document.getElementById("toast-msg");
+    const undoBtn = document.getElementById("toast-undo");
+    if (!el || !msgEl) return;
+
+    msgEl.textContent = msg;
+    if (onUndo) {
+      undoBtn.classList.remove("hidden");
+      undoBtn.onclick = () => {
+        el.classList.remove("show");
+        onUndo();
+      };
+    } else {
+      undoBtn.classList.add("hidden");
+      undoBtn.onclick = null;
+    }
+
     el.classList.add("show");
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    el._t = setTimeout(() => el.classList.remove("show"), onUndo ? 4500 : 2800);
   }
 
-  // ---------- Estado e Orçamento Semanal ----------
+  // ---------- Estado ----------
   async function loadState() {
     const saved = await Storage.getMeta("app_state", null);
-    if (saved) {
-      state = { ...DEFAULT_STATE, ...saved };
-    }
+    if (saved) state = { ...DEFAULT_STATE, ...saved };
     const wk = getISOWeekKey();
     if (state.lastWeekKey && state.lastWeekKey !== wk) {
-      // Virada de semana: calcula saldo excedente/deficitário no banco de folga (limitado para não punir)
       const prevLogs = state.weeklyLogs[state.lastWeekKey] || [];
       const prevTotal = prevLogs.reduce((acc, x) => acc + (x.blocks || 0), 0);
       const delta = prevTotal - (state.weeklyTarget || 6);
@@ -98,38 +169,24 @@
     }
   }
 
-  async function persistState() {
-    await Storage.setMeta("app_state", state);
-  }
+  async function persistState() { await Storage.setMeta("app_state", state); }
 
   function getWeekBlocks() {
-    const wk = getISOWeekKey();
-    const logs = state.weeklyLogs[wk] || [];
+    const logs = state.weeklyLogs[getISOWeekKey()] || [];
     return logs.reduce((acc, item) => acc + (item.blocks || 0), 0);
   }
 
   async function addStudyBlock(blocks, note) {
     const wk = getISOWeekKey();
     if (!state.weeklyLogs[wk]) state.weeklyLogs[wk] = [];
-    state.weeklyLogs[wk].push({
-      date: todayISO(),
-      blocks,
-      mode: state.energyMode,
-      note: note || "Sessão de estudo"
-    });
+    state.weeklyLogs[wk].push({ date: todayISO(), blocks, mode: state.energyMode, note: note || "Sessão" });
     await persistState();
     renderToday();
-    showToast(`+${blocks} bloco registrado na semana!`);
+    showToast(`+${blocks} bloco registrado na semana.`);
   }
 
-  // ---------- Helpers do Curso ----------
-  function getModule(id) {
-    return COURSE.modules.find((m) => m.id === id) || COURSE.modules[0];
-  }
-
-  function getLesson(mod, lessonId) {
-    return mod.lessons.find((l) => l.id === lessonId) || mod.lessons[0];
-  }
+  function getModule(id) { return COURSE.modules.find((m) => m.id === id) || COURSE.modules[0]; }
+  function getLesson(mod, lessonId) { return mod.lessons.find((l) => l.id === lessonId) || mod.lessons[0]; }
 
   function getModuleProgress(mod) {
     const total = mod.lessons.length;
@@ -137,36 +194,42 @@
     return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
   }
 
+  function getNextPendingPart(mod, lesson) {
+    for (let i = 1; i <= lesson.parts; i++) {
+      if (!state.completedParts[`${mod.id}:${lesson.id}:p${i}`]) return i;
+    }
+    return 1;
+  }
+
   function getDueReviews() {
     const today = todayISO();
-    return state.reviews
-      .filter((r) => !r.done && r.dueDate <= today)
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return state.reviews.filter((r) => !r.done && r.dueDate <= today).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
   function getUpcomingReviews() {
     const today = todayISO();
-    return state.reviews
-      .filter((r) => !r.done && r.dueDate > today)
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+    return state.reviews.filter((r) => !r.done && r.dueDate > today).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
 
   function getNextLessonRecommendation() {
     const today = todayISO();
     for (const mod of COURSE.modules) {
-      const released = !mod.releaseDate || mod.releaseDate <= today;
-      if (!released) continue;
+      if (mod.releaseDate && mod.releaseDate > today) continue;
       for (const lesson of mod.lessons) {
-        if (!state.completedLessons[`${mod.id}:${lesson.id}`]) {
-          return { mod, lesson };
-        }
+        if (!state.completedLessons[`${mod.id}:${lesson.id}`]) return { mod, lesson };
       }
     }
     return { mod: COURSE.modules[0], lesson: COURSE.modules[0].lessons[0] };
   }
 
   // ---------- Navegação ----------
+  function closeAllPopovers() {
+    document.querySelectorAll(".dock-popover").forEach((p) => p.classList.add("hidden"));
+  }
+
   function switchTab(tabName) {
+    closeAllPopovers();
+    if (zenMode && tabName !== "notebook") setZenMode(false);
     document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
     const targetView = document.getElementById(`view-${tabName}`);
@@ -177,92 +240,230 @@
     if (tabName === "today") renderToday();
     if (tabName === "notebook") renderNotebook();
     if (tabName === "reviews") renderReviews();
+    if (tabName === "insights") renderInsights();
     if (tabName === "curriculum") renderCurriculum();
   }
 
-  // ---------- View 1: HOJE (Orçamento Elástico + 3 Modos) ----------
+  // ---------- Tela Cheia Zen ----------
+  function setZenMode(enabled) {
+    closeAllPopovers();
+    zenMode = !!enabled;
+    document.body.classList.toggle("zen-mode", zenMode);
+    document.querySelectorAll(".zen-only").forEach((el) => el.classList.toggle("hidden", !zenMode));
+    document.getElementById("ink-dock").classList.remove("dock-hidden");
+
+    const fsIcon = document.querySelector("#btn-fullscreen .ico");
+    if (fsIcon) fsIcon.innerHTML = zenMode ? ICONS.minimize : ICONS.maximize;
+
+    if (zenMode) {
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+
+  // ---------- Timer Preciso (Date.now + Sino Web Audio + Notificação) ----------
+  function setTimerMinutes(mins, autoStart = false) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    timerEndAt = null;
+    timerRemaining = mins * 60;
+    updateTimerUI();
+    if (autoStart) toggleTimer();
+  }
+
+  function updateTimerUI() {
+    const safeSec = Math.max(0, timerRemaining);
+    const m = String(Math.floor(safeSec / 60)).padStart(2, "0");
+    const s = String(safeSec % 60).padStart(2, "0");
+    document.getElementById("timer-text").textContent = `${m}:${s}`;
+    document.getElementById("btn-timer").classList.toggle("active", !!timerInterval);
+  }
+
+  function toggleTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerEndAt = null;
+      updateTimerUI();
+      showToast("Timer pausado.");
+      return;
+    }
+    requestNotificationPermission();
+    timerEndAt = Date.now() + timerRemaining * 1000;
+    timerInterval = setInterval(() => {
+      timerRemaining = Math.ceil((timerEndAt - Date.now()) / 1000);
+      if (timerRemaining <= 0) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+        timerEndAt = null;
+        timerRemaining = timerPresets[timerPresetIdx] * 60;
+        updateTimerUI();
+        playGentleChime();
+        sendSystemNotification("Sinapse — Tempo fechado", "Pause o vídeo e vá para a aba 3 (Depois) fazer a recuperação à mão.");
+        showToast("Tempo fechado! Pause o vídeo e vá para a aba 3 (Depois).");
+      } else {
+        updateTimerUI();
+      }
+    }, 500);
+    updateTimerUI();
+  }
+
+  function cycleTimerPreset() {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    timerEndAt = null;
+    timerPresetIdx = (timerPresetIdx + 1) % timerPresets.length;
+    timerRemaining = timerPresets[timerPresetIdx] * 60;
+    updateTimerUI();
+    showToast(`Timer definido para ${timerPresets[timerPresetIdx]} min.`);
+  }
+
+  // ---------- Modo Professor (Voz) ----------
+  function toggleVoiceRecording() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      showToast("Navegador sem suporte a voz — digite sua explicação no campo.");
+      return;
+    }
+    const btn = document.getElementById("btn-voice-toggle");
+    if (isRecordingVoice && speechRec) { speechRec.stop(); return; }
+
+    speechRec = new SpeechRecognition();
+    speechRec.lang = "pt-BR";
+    speechRec.continuous = true;
+    speechRec.interimResults = false;
+
+    speechRec.onstart = () => {
+      isRecordingVoice = true;
+      btn.textContent = "Parar";
+      btn.className = "btn btn-danger btn-xs";
+      document.getElementById("btn-pop-voice").classList.add("active");
+      showToast("Gravando explicação em voz alta...");
+    };
+    speechRec.onresult = async (ev) => {
+      const box = document.getElementById("voice-transcript");
+      let added = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) added += ev.results[i][0].transcript + " ";
+      }
+      box.value = (box.value ? box.value.trim() + " " : "") + added.trim();
+      state.voiceNotes[`${state.activeModuleId}:${state.activeLessonId}`] = box.value;
+      await persistState();
+    };
+    speechRec.onend = () => {
+      isRecordingVoice = false;
+      btn.textContent = "Gravar";
+      btn.className = "btn btn-primary btn-xs";
+      document.getElementById("btn-pop-voice").classList.remove("active");
+    };
+    speechRec.onerror = () => {
+      isRecordingVoice = false;
+      btn.textContent = "Gravar";
+      btn.className = "btn btn-primary btn-xs";
+      document.getElementById("btn-pop-voice").classList.remove("active");
+      showToast("Permita o microfone ou digite no campo.");
+    };
+    speechRec.start();
+  }
+
+  // ---------- View 1: COCKPIT HOJE ----------
   function renderToday() {
-    // Botões de energia
-    document.querySelectorAll(".energy-card").forEach((el) => {
-      el.classList.toggle("selected", el.dataset.mode === state.energyMode);
+    document.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("selected", b.dataset.mode === state.energyMode);
     });
+
+    const due = getDueReviews();
+    const navBadge = document.getElementById("nav-due-dot");
+    navBadge.textContent = String(due.length);
+    navBadge.classList.toggle("hidden", due.length === 0);
+
+    const next = getNextLessonRecommendation();
+    const partNum = getNextPendingPart(next.mod, next.lesson);
+    const kicker = document.getElementById("plan-kicker");
+    const title = document.getElementById("plan-title");
+    const subtitle = document.getElementById("plan-subtitle");
+    const stepsEl = document.getElementById("plan-steps");
+    const startBtn = document.getElementById("btn-start-session");
+    const startLabel = document.getElementById("btn-start-label");
+
+    if (state.energyMode === "minimal") {
+      kicker.textContent = "SEU PLANO DE AGORA · 10 MIN (PISO MÍNIMO)";
+      if (due.length > 0) {
+        title.textContent = `Revisão rápida (${due[0].stage}): ${due[0].label}`;
+        subtitle.textContent = "Sem aula pesada hoje. Apenas puxar da memória para manter o hábito vivo.";
+        stepsEl.innerHTML = `
+          <li class="step-item"><span class="step-time">0–7 min</span><span>Escreva na S Pen os <strong>3 conceitos centrais</strong> sem consultar o caderno.</span></li>
+          <li class="step-item"><span class="step-time">7–10 min</span><span>Avalie sua lembrança e encerre o dia sem culpa.</span></li>
+        `;
+        startLabel.textContent = "Iniciar Revisão de 10 min";
+        startBtn.onclick = () => switchTab("reviews");
+      } else {
+        title.textContent = `${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
+        subtitle.textContent = `${next.lesson.title} · Só aquecimento (Pretesting), sem vídeo pesado hoje.`;
+        stepsEl.innerHTML = `
+          <li class="step-item"><span class="step-time">0–5 min</span><span>Na aba <strong>1. Antes</strong>, escreva à mão 3 perguntas ou 1 gargalo real do CRCO.</span></li>
+          <li class="step-item"><span class="step-time">5–10 min</span><span>Opcional: assista apenas ao Trailer/Introdução na PUCRS e encerre.</span></li>
+        `;
+        startLabel.textContent = "Iniciar Piso Mínimo (10 min)";
+        startBtn.onclick = () => {
+          setTimerMinutes(10, true);
+          openNotebookAt(next.mod.id, next.lesson.id, "antes");
+        };
+      }
+    } else if (state.energyMode === "flying") {
+      kicker.textContent = "SEU PLANO DE AGORA · 60 MIN (MODO VOANDO)";
+      title.textContent = `${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
+      subtitle.textContent = `${next.lesson.title} · Parte ${partNum} de ${next.lesson.parts} · Sinapse: ${next.mod.synapse}`;
+      stepsEl.innerHTML = `
+        <li class="step-item"><span class="step-time">3 min</span><span>Aba <strong>1. Antes</strong>: anote 2 perguntas na S Pen antes de apertar play.</span></li>
+        <li class="step-item"><span class="step-time">45 min</span><span>Assista às Partes ${partNum} e ${Math.min(next.lesson.parts, partNum + 1)} na PUCRS fazendo esquema na aba <strong>2. Durante</strong>.</span></li>
+        <li class="step-item"><span class="step-time">12 min</span><span>Feche o vídeo, escreva de cabeça na aba <strong>3. Depois</strong> e exporte para a IA.</span></li>
+      `;
+      startLabel.textContent = "Iniciar Sessão Voando (60 min)";
+      startBtn.onclick = () => {
+        setTimerMinutes(60, true);
+        openNotebookAt(next.mod.id, next.lesson.id, "antes");
+      };
+    } else {
+      kicker.textContent = "SEU PLANO DE AGORA · 35 MIN (MODO NORMAL)";
+      title.textContent = `${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
+      subtitle.textContent = `${next.lesson.title} · Parte ${partNum} de ${next.lesson.parts} · Sinapse: ${next.mod.synapse}`;
+      stepsEl.innerHTML = `
+        <li class="step-item"><span class="step-time">2 min</span><span>Aba <strong>1. Antes</strong>: escreva 2 perguntas ou 1 caso do CRCO antes de dar play.</span></li>
+        <li class="step-item"><span class="step-time">25 min</span><span>Assista à <strong>Parte ${partNum}</strong> na PUCRS fazendo esquema livre na S Pen (aba <strong>2. Durante</strong>).</span></li>
+        <li class="step-item"><span class="step-time">8 min</span><span>Feche o vídeo e escreva de cabeça o que aprendeu na aba <strong>3. Depois</strong>.</span></li>
+      `;
+      startLabel.textContent = "Iniciar Sessão Agora (35 min)";
+      startBtn.onclick = () => {
+        setTimerMinutes(35, true);
+        openNotebookAt(next.mod.id, next.lesson.id, "antes");
+      };
+    }
 
     const weekBlocks = getWeekBlocks();
     const target = state.weeklyTarget || 6;
     const pct = Math.min(100, Math.round((weekBlocks / target) * 100));
-    document.getElementById("week-blocks-label").textContent = `${weekBlocks} / ${target} blocos (~${(weekBlocks * 0.75).toFixed(1)}h)`;
+    document.getElementById("week-blocks-label").textContent = `${weekBlocks} / ${target} blocos`;
+    document.getElementById("week-hours-label").textContent = `${(weekBlocks * 0.75).toFixed(1)}h`;
     document.getElementById("week-progress-bar").style.width = `${pct}%`;
 
     const buf = state.bufferBlocks || 0;
-    const bufEl = document.getElementById("buffer-badge");
-    if (buf > 0) {
-      bufEl.textContent = `Banco de folga: +${buf} bloco(s) de crédito`;
-      bufEl.className = "pill pill-ok";
-    } else if (buf === 0) {
-      bufEl.textContent = "Banco de folga: equilibrado (0)";
-      bufEl.className = "pill pill-neutral";
-    } else {
-      bufEl.textContent = `Banco de folga: ${buf} bloco(s) — sem pânico, 2 meses de janela`;
-      bufEl.className = "pill pill-warn";
-    }
+    document.getElementById("buffer-label").textContent = buf > 0 ? `+${buf} bloco(s) de crédito` : buf === 0 ? "Equilibrado (0)" : `${buf} bloco(s)`;
+    document.getElementById("today-due-label").textContent = due.length > 0 ? `${due.length} revisão(ões) hoje` : "0 revisões hoje";
 
-    // Próxima ação adaptada ao modo de energia
-    const due = getDueReviews();
-    const next = getNextLessonRecommendation();
-    const actionTitle = document.getElementById("recommended-title");
-    const actionDesc = document.getElementById("recommended-desc");
-    const actionBtn = document.getElementById("recommended-cta");
-
-    if (state.energyMode === "minimal") {
-      if (due.length > 0) {
-        actionTitle.textContent = `Modo Piso Mínimo: 1 revisão rápida (${due[0].stage})`;
-        actionDesc.textContent = `Sem aula pesada hoje. Faça só 5–10 min de recuperação à mão de "${due[0].label}" para manter a corrente viva.`;
-        actionBtn.textContent = "Abrir revisão de 5 min";
-        actionBtn.onclick = () => switchTab("reviews");
-      } else {
-        actionTitle.textContent = `Modo Piso Mínimo: 3 linhas de cabeça`;
-        actionDesc.textContent = `Zero culpa. Abra o caderno de "${next.mod.title}" e escreva 3 perguntas ou 3 linhas do que lembra na S Pen (5 min).`;
-        actionBtn.textContent = "Abrir caderno (5 min)";
-        actionBtn.onclick = () => openNotebookAt(next.mod.id, next.lesson.id, "antes");
-      }
-    } else if (state.energyMode === "flying") {
-      actionTitle.textContent = `Modo Voando: ${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
-      actionDesc.textContent = `${next.lesson.title} — Assista 1 a 2 partes, faça o esquema na S Pen e feche o vídeo para a folha de Recuperação à mão.`;
-      actionBtn.textContent = "Ir direto para o Caderno S Pen";
-      actionBtn.onclick = () => openNotebookAt(next.mod.id, next.lesson.id, "durante");
-    } else {
-      actionTitle.textContent = `Modo Normal: ${String(next.mod.number).padStart(2, "0")}. ${next.mod.title}`;
-      actionDesc.textContent = `${next.lesson.title} — 1 bloco focado (~35–45 min): assista 1 parte + anote só conceitos-chave e ganchos com o CRCO.`;
-      actionBtn.textContent = "Abrir Caderno desta aula";
-      actionBtn.onclick = () => openNotebookAt(next.mod.id, next.lesson.id, "durante");
-    }
-
-    // Card de Revisões Pendentes
-    const dueBadge = document.getElementById("today-due-count");
-    dueBadge.textContent = due.length > 0 ? `${due.length} revisão(ões) para hoje` : "Nenhuma revisão pendente hoje";
-    dueBadge.className = due.length > 0 ? "pill pill-warn" : "pill pill-ok";
-
-    // Próximos prazos de Teste Online (folga real em dias)
     const today = todayISO();
-    const upcomingExams = COURSE.modules
-      .filter((m) => m.examDeadline && state.examGrades[m.id] == null)
-      .slice(0, 3);
-    const examsContainer = document.getElementById("today-exams-list");
-    examsContainer.innerHTML = upcomingExams
-      .map((m) => {
-        const days = diffDays(today, m.examDeadline);
-        const cls = days <= 10 ? "pill-danger" : days <= 25 ? "pill-warn" : "pill-ok";
-        return `
-          <div class="exam-row">
-            <div>
-              <strong>${String(m.number).padStart(2, "0")}. ${m.title}</strong>
-              <div class="muted">Prazo Teste Online: ${formatBR(m.examDeadline)} · Sinapse: ${m.synapse}</div>
-            </div>
-            <span class="pill ${cls}">${days >= 0 ? `${days}d de folga` : `Venceu há ${Math.abs(days)}d`}</span>
-          </div>
-        `;
-      })
-      .join("");
+    const nextExam = COURSE.modules.find((m) => m.examDeadline && state.examGrades[m.id] == null);
+    if (nextExam) {
+      const days = diffDays(today, nextExam.examDeadline);
+      document.getElementById("next-exam-name").textContent = `${String(nextExam.number).padStart(2, "0")}. ${nextExam.title}`;
+      document.getElementById("next-exam-days").textContent = `${formatBR(nextExam.examDeadline)} · ${days >= 0 ? `${days}d de folga` : `venceu há ${Math.abs(days)}d`}`;
+    } else {
+      document.getElementById("next-exam-name").textContent = "Todas concluídas";
+      document.getElementById("next-exam-days").textContent = "—";
+    }
   }
 
   // ---------- View 2: CADERNO S PEN ----------
@@ -275,20 +476,14 @@
     switchTab("notebook");
   }
 
-  function currentPageKey() {
-    return `${state.activeModuleId}:${state.activeLessonId}:${state.activeStage}:p${state.activePageIndex}`;
-  }
-
-  function currentStageKey() {
-    return `${state.activeModuleId}:${state.activeLessonId}:${state.activeStage}`;
-  }
+  function currentPageKey() { return `${state.activeModuleId}:${state.activeLessonId}:${state.activeStage}:p${state.activePageIndex}`; }
+  function currentStageKey() { return `${state.activeModuleId}:${state.activeLessonId}:${state.activeStage}`; }
 
   async function loadCurrentInkPage() {
-    const key = currentPageKey();
-    const page = await Storage.getPage(key);
+    const page = await Storage.getPage(currentPageKey());
     mainInk.loadData(page ? page.strokes : []);
     const totalPages = state.pageCounts[currentStageKey()] || 1;
-    document.getElementById("page-indicator").textContent = `Pág. ${state.activePageIndex + 1} / ${totalPages}`;
+    document.getElementById("page-indicator").textContent = `${state.activePageIndex + 1}/${totalPages}`;
     document.getElementById("btn-prev-page").disabled = state.activePageIndex <= 0;
   }
 
@@ -304,7 +499,7 @@
         pageIndex: state.activePageIndex,
         strokes
       });
-      document.getElementById("save-status").textContent = "Salvo offline ✓";
+      document.getElementById("save-status").textContent = "Salvo offline";
     }, 350);
   }
 
@@ -321,54 +516,51 @@
 
     const mod = getModule(state.activeModuleId);
     lesSelect.innerHTML = mod.lessons.map((l) => {
-      const done = state.completedLessons[`${mod.id}:${l.id}`] ? " ✓" : "";
+      const done = state.completedLessons[`${mod.id}:${l.id}`] ? " (concluída)" : "";
       return `<option value="${l.id}">${l.title}${done}</option>`;
     }).join("");
     const lesson = getLesson(mod, state.activeLessonId);
     state.activeLessonId = lesson.id;
     lesSelect.value = lesson.id;
 
-    // Sinapse e checklist de partes do vídeo
     document.getElementById("nb-synapse-hint").textContent = `Sinapse CRCO: ${mod.synapse}`;
+
+    // Pílulas táteis P1/P2/P3/P4 (sem checkbox nativo feio)
     const partsEl = document.getElementById("nb-parts-list");
     let partsHtml = "";
     for (let i = 1; i <= lesson.parts; i++) {
       const pKey = `${mod.id}:${lesson.id}:p${i}`;
       const checked = !!state.completedParts[pKey];
-      partsHtml += `
-        <label class="part-chip ${checked ? "done" : ""}">
-          <input type="checkbox" data-part="${pKey}" ${checked ? "checked" : ""}>
-          Parte ${i}
-        </label>
-      `;
+      partsHtml += `<button type="button" class="part-pill ${checked ? "done" : ""}" data-part="${pKey}">${checked ? `<span class="ico sm" data-icon="check"></span>` : ""}P${i}</button>`;
     }
     partsEl.innerHTML = partsHtml;
-    partsEl.querySelectorAll("input[type=checkbox]").forEach((cb) => {
-      cb.onchange = async () => {
-        state.completedParts[cb.dataset.part] = cb.checked;
+    hydrateIcons(partsEl);
+    partsEl.querySelectorAll(".part-pill").forEach((btn) => {
+      btn.onclick = async () => {
+        const k = btn.dataset.part;
+        state.completedParts[k] = !state.completedParts[k];
         await persistState();
         renderNotebook();
       };
     });
 
-    // Botão concluir aula
     const lessonKey = `${mod.id}:${lesson.id}`;
     const isDone = !!state.completedLessons[lessonKey];
     const doneBtn = document.getElementById("btn-complete-lesson");
-    doneBtn.textContent = isDone ? "Aula concluída ✓ (Revisões agendadas)" : "Concluir aula → Agendar D+3 / D+14 / D+30";
-    doneBtn.className = isDone ? "btn btn-ok" : "btn btn-primary";
+    document.getElementById("btn-complete-label").textContent = isDone ? "Concluída" : "Concluir aula";
+    doneBtn.className = isDone ? "btn btn-ok btn-sm" : "btn btn-subtle btn-sm";
 
-    // Abas científicas (Antes / Durante / Depois)
     document.querySelectorAll(".stage-tab").forEach((b) => {
       b.classList.toggle("active", b.dataset.stage === state.activeStage);
     });
 
     const stageHints = {
-      antes: "ANTES (Pretesting · 2–5 min): Escreva 2–3 perguntas ou 1 problema real do CRCO antes de dar play.",
-      durante: "DURANTE (Esquema ativo): Zero transcrição de slide. Anote só conceitos novos, dúvidas e ganchos práticos.",
-      depois: "DEPOIS (Recuperação + Efeito Protégé · 10 min): Feche o vídeo e escreva de cabeça como se fosse ensinar alguém."
+      antes: "Pretesting (2 min): 2 perguntas ou 1 problema real antes do play.",
+      durante: "Esquema ativo: zero transcrição. Botão lateral da S Pen apaga.",
+      depois: "Recuperação + Efeito Protégé: escreva de cabeça e use o microfone no dock."
     };
     document.getElementById("stage-guide").textContent = stageHints[state.activeStage];
+    document.getElementById("voice-transcript").value = state.voiceNotes[lessonKey] || "";
 
     await loadCurrentInkPage();
   }
@@ -378,20 +570,23 @@
     const lesson = getLesson(mod, state.activeLessonId);
     const key = `${mod.id}:${lesson.id}`;
     const today = todayISO();
+    if (state.completedLessons[key]) { showToast("Aula já concluída."); return; }
 
-    if (state.completedLessons[key]) {
-      showToast("Esta aula já está concluída e na fila de revisões.");
-      return;
+    // Verifica se há partes pendentes antes de concluir
+    const pendingParts = [];
+    for (let i = 1; i <= lesson.parts; i++) {
+      if (!state.completedParts[`${mod.id}:${lesson.id}:p${i}`]) pendingParts.push(`P${i}`);
+    }
+    if (pendingParts.length > 0) {
+      const ok = confirm(`Ainda há partes não marcadas (${pendingParts.join(", ")}). Marcar todas e concluir esta aula agora?`);
+      if (!ok) return;
+      for (let i = 1; i <= lesson.parts; i++) {
+        state.completedParts[`${mod.id}:${lesson.id}:p${i}`] = true;
+      }
     }
 
     state.completedLessons[key] = today;
-    // Agenda revisões espaçadas científicas (Cepeda et al.: D+3, D+14, D+30)
-    const intervals = [
-      { stage: "D+3", days: 3 },
-      { stage: "D+14", days: 14 },
-      { stage: "D+30", days: 30 }
-    ];
-    intervals.forEach((iv) => {
+    [{ stage: "D+3", days: 3 }, { stage: "D+14", days: 14 }, { stage: "D+30", days: 30 }].forEach((iv) => {
       state.reviews.push({
         id: `${key}:${iv.stage}:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
         moduleId: mod.id,
@@ -403,80 +598,78 @@
       });
     });
 
-    await addStudyBlock(1, `Concluiu ${mod.title} (${lesson.title})`);
+    await addStudyBlock(1, `Concluiu ${mod.title}`);
     await persistState();
     renderNotebook();
-    showToast("Aula concluída! Revisões D+3, D+14 e D+30 agendadas.");
+    showToast("Aula concluída. Revisões D+3, D+14 e D+30 agendadas.");
   }
 
-  async function exportCurrentPageForAI() {
+  function buildExportData() {
     const mod = getModule(state.activeModuleId);
     const lesson = getLesson(mod, state.activeLessonId);
     const stageMap = { antes: "Antes (Pretesting)", durante: "Durante (Esquema)", depois: "Depois (Recuperação à mão)" };
     const title = `${String(mod.number).padStart(2, "0")}. ${mod.title}`;
     const sub = `${lesson.title} · ${stageMap[state.activeStage]} · Pág. ${state.activePageIndex + 1} · ${formatBR(todayISO())}`;
-
-    const dataUrl = mainInk.exportPNG(title, sub);
-    const a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = `sinapse_${mod.id}_${lesson.id}_${state.activeStage}_p${state.activePageIndex + 1}.png`;
-    a.click();
-
-    const promptText = `Analise minha folha manuscrita do Sinapse (${title} — ${lesson.title}, etapa: ${stageMap[state.activeStage]}). Corrija só lacunas conceituais, me faça 2 perguntas críticas (Efeito Protégé), faça as sinapses com o CRCO/cofre e salve a nota limpa em 03_Estudos_e_Direito/mba_pucrs/.`;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      try {
-        await navigator.clipboard.writeText(promptText);
-        showToast("PNG baixado + prompt copiado! Cole no chat com a imagem.");
-        return;
-      } catch (_) {}
-    }
-    showToast("PNG da folha baixado! Envie no chat para gerar as sinapses.");
+    const filename = `sinapse_${mod.id}_${lesson.id}_${state.activeStage}_p${state.activePageIndex + 1}.png`;
+    const voice = (state.voiceNotes[`${mod.id}:${lesson.id}`] || "").trim();
+    let promptText = `Analise minha folha manuscrita do Sinapse (${title} — ${lesson.title}, etapa: ${stageMap[state.activeStage]}). Corrija só lacunas conceituais, me faça 2 perguntas críticas (Efeito Protégé), faça as sinapses com o CRCO/cofre e salve a nota limpa em 03_Estudos_e_Direito/mba_pucrs/.`;
+    if (voice) promptText += `\n\nMinha explicação falada (Modo Professor):\n"${voice}"`;
+    return { title, sub, filename, promptText, hasVoice: !!voice };
   }
 
-  // ---------- View 3: REVISÕES ESPAÇADAS & INTERCALADAS ----------
+  function downloadCurrentPNG(info) {
+    const dataUrl = mainInk.exportPNG(info.title, info.sub);
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = info.filename;
+    a.click();
+  }
+
+  async function copyCurrentPrompt(info) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(info.promptText);
+    }
+  }
+
+  // ---------- View 3: REVISÕES ----------
   function renderReviews() {
     const due = getDueReviews();
-    const upcoming = getUpcomingReviews().slice(0, 8);
-
+    const upcoming = getUpcomingReviews().slice(0, 10);
     const dueList = document.getElementById("reviews-due-list");
+
     if (due.length === 0) {
-      dueList.innerHTML = `<div class="empty-box">Nenhuma revisão vencendo hoje. Conclua uma aula no Caderno para alimentar automaticamente a fila D+3 / D+14 / D+30.</div>`;
+      dueList.innerHTML = upcoming.length > 0
+        ? `<div class="empty-box">Tudo em dia hoje. Você tem ${upcoming.length} revisão(ões) espaçada(s) agendada(s) abaixo.</div>`
+        : `<div class="empty-box">Nenhuma revisão agendada ainda. Conclua uma aula no Caderno para alimentar a fila D+3 / D+14 / D+30.</div>`;
     } else {
-      dueList.innerHTML = due
-        .map(
-          (r) => `
+      dueList.innerHTML = due.map((r) => `
         <div class="review-card ${activeReviewId === r.id ? "selected" : ""}">
           <div>
             <span class="pill pill-warn">${r.stage}</span>
-            <strong>${r.label}</strong>
-            <div class="muted">Agendada para ${formatBR(r.dueDate)}</div>
+            <strong style="margin-left:6px">${r.label}</strong>
+            <div class="muted small mt-8">Agendada para ${formatBR(r.dueDate)}</div>
           </div>
           <button class="btn btn-primary btn-sm" data-open-review="${r.id}">Praticar na S Pen</button>
         </div>
-      `
-        )
-        .join("");
-
+      `).join("");
       dueList.querySelectorAll("[data-open-review]").forEach((btn) => {
         btn.onclick = () => startReviewPractice(btn.dataset.openReview);
       });
     }
 
     const upList = document.getElementById("reviews-upcoming-list");
-    if (upcoming.length === 0) {
-      upList.innerHTML = `<div class="muted">Sem revisões futuras agendadas ainda.</div>`;
-    } else {
-      upList.innerHTML = upcoming
-        .map(
-          (r) => `
-        <div class="exam-row">
-          <div><strong>${r.label}</strong> <span class="pill pill-neutral">${r.stage}</span></div>
-          <span class="muted">${formatBR(r.dueDate)}</span>
-        </div>
-      `
-        )
-        .join("");
-    }
+    upList.innerHTML = upcoming.length === 0
+      ? `<div class="muted small">Sem revisões futuras agendadas.</div>`
+      : upcoming.map((r) => `
+          <div class="exam-row clickable" data-jump-mod="${r.moduleId}" data-jump-les="${r.lessonId}">
+            <div><strong>${r.label}</strong> <span class="pill pill-neutral">${r.stage}</span></div>
+            <span class="muted mono small">${formatBR(r.dueDate)}</span>
+          </div>
+        `).join("");
+
+    upList.querySelectorAll(".exam-row.clickable").forEach((row) => {
+      row.onclick = () => openNotebookAt(row.dataset.jumpMod, row.dataset.jumpLes, "depois");
+    });
   }
 
   function startReviewPractice(reviewId) {
@@ -486,7 +679,7 @@
     document.getElementById("review-practice-box").classList.remove("hidden");
     document.getElementById("review-practice-title").textContent = `${rev.stage} · ${rev.label}`;
     const mod = getModule(rev.moduleId);
-    document.getElementById("review-practice-hint").textContent = `Sem consultar o caderno: escreva à mão os 3 conceitos centrais + como isso se liga a "${mod.synapse}".`;
+    document.getElementById("review-practice-hint").textContent = `Sem consultar: escreva à mão os 3 conceitos centrais e a ligação com "${mod.synapse}".`;
     reviewInk.clear();
     renderReviews();
   }
@@ -497,9 +690,7 @@
     rev.done = true;
     rev.completedAt = todayISO();
     rev.quality = quality;
-
     if (quality === "forgot") {
-      // Reagenda reforço em 2 dias (Retrieval Practice adaptativo)
       state.reviews.push({
         id: `${rev.moduleId}:${rev.lessonId}:reforco:${Date.now()}`,
         moduleId: rev.moduleId,
@@ -510,61 +701,175 @@
         done: false
       });
     }
-
     activeReviewId = null;
     document.getElementById("review-practice-box").classList.add("hidden");
-    await addStudyBlock(0.5, `Revisão ${rev.stage}: ${rev.label}`);
+    await addStudyBlock(0.5, `Revisão ${rev.stage}`);
     await persistState();
     renderReviews();
-    showToast(quality === "forgot" ? "Reforço reagendado para daqui 2 dias!" : "Revisão concluída! +0.5 bloco.");
   }
 
-  // ---------- View 4: GRADE & PRAZOS (25 MÓDULOS) ----------
+  // ---------- View 4: INSIGHTS ----------
+  function openInsightModal() {
+    closeAllPopovers();
+    const sel = document.getElementById("insight-module-select");
+    if (sel.options.length === 0) {
+      sel.innerHTML = COURSE.modules.map(
+        (m) => `<option value="${m.id}">${String(m.number).padStart(2, "0")}. ${m.title}</option>`
+      ).join("");
+    }
+    sel.value = state.activeModuleId;
+    document.getElementById("insight-text").value = "";
+    document.getElementById("insight-modal").classList.remove("hidden");
+    document.getElementById("insight-text").focus();
+  }
+
+  async function saveInsight() {
+    const text = document.getElementById("insight-text").value.trim();
+    if (!text) return;
+    const tag = document.getElementById("insight-tag").value;
+    const mod = getModule(document.getElementById("insight-module-select").value);
+    state.insights.unshift({
+      id: "ins_" + Date.now(),
+      date: todayISO(),
+      moduleId: mod.id,
+      moduleTitle: `${String(mod.number).padStart(2, "0")}. ${mod.title}`,
+      tag,
+      text
+    });
+    await persistState();
+    document.getElementById("insight-modal").classList.add("hidden");
+    renderInsights();
+    showToast("Insight salvo.");
+  }
+
+  function renderInsights() {
+    document.querySelectorAll("#insight-filters .filter-pill").forEach((p) => {
+      p.classList.toggle("active", p.dataset.filter === activeInsightFilter);
+    });
+
+    const list = document.getElementById("insights-list");
+    const items = (state.insights || []).filter((i) => activeInsightFilter === "ALL" || i.tag === activeInsightFilter);
+    if (items.length === 0) {
+      list.innerHTML = `<div class="empty-box">Nenhum insight nesta categoria. Use o botão "+ Insight" no topo para capturar ideias durante as aulas.</div>`;
+      return;
+    }
+    list.innerHTML = items.map((ins) => `
+      <div class="insight-card">
+        <div>
+          <span class="pill ${ins.tag === "TCC" ? "pill-ok" : ins.tag === "CRCO" ? "pill-warn" : "pill-neutral"}">${ins.tag}</span>
+          <span class="muted small" style="margin-left:6px">${ins.moduleTitle} · ${formatBR(ins.date)}</span>
+          <div class="mt-8">${ins.text.replace(/</g, "&lt;")}</div>
+        </div>
+        <button class="ico-btn sm danger" data-del-insight="${ins.id}" title="Remover"><span class="ico sm" data-icon="x"></span></button>
+      </div>
+    `).join("");
+    hydrateIcons(list);
+
+    list.querySelectorAll("[data-del-insight]").forEach((btn) => {
+      btn.onclick = async () => {
+        const idx = state.insights.findIndex((i) => i.id === btn.dataset.delInsight);
+        if (idx === -1) return;
+        lastDeletedInsight = { item: state.insights[idx], idx };
+        state.insights.splice(idx, 1);
+        await persistState();
+        renderInsights();
+        showToast("Insight removido.", async () => {
+          if (!lastDeletedInsight) return;
+          state.insights.splice(lastDeletedInsight.idx, 0, lastDeletedInsight.item);
+          lastDeletedInsight = null;
+          await persistState();
+          renderInsights();
+        });
+      };
+    });
+  }
+
+  async function copyInsightsMarkdown() {
+    if (!state.insights.length) { showToast("Nenhum insight para copiar."); return; }
+    const md = state.insights.map((i) => `- **[${i.tag}]** (${formatBR(i.date)} · ${i.moduleTitle}): ${i.text}`).join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(md);
+      showToast("Insights copiados em Markdown.");
+    }
+  }
+
+  // ---------- View 5: GRADE AGRUPADA ----------
+  function renderModuleCard(m, today, isHighlighted) {
+    const prog = getModuleProgress(m);
+    const released = !m.releaseDate || m.releaseDate <= today;
+    const grade = state.examGrades[m.id];
+    const daysLeft = m.examDeadline ? diffDays(today, m.examDeadline) : null;
+    let deadlineBadge = "";
+    if (grade != null) deadlineBadge = `<span class="pill ${grade >= 6 ? "pill-ok" : "pill-danger"}">Nota ${grade.toFixed(1)}</span>`;
+    else if (m.examDeadline) {
+      const cls = daysLeft <= 10 ? "pill-danger" : daysLeft <= 25 ? "pill-warn" : "pill-neutral";
+      deadlineBadge = `<span class="pill ${cls}">Prova ${formatBR(m.examDeadline)} (${daysLeft}d)</span>`;
+    } else if (m.type === "transversal") deadlineBadge = `<span class="pill pill-neutral">Sem prova (>=75% vídeo)</span>`;
+
+    return `
+      <div class="module-card ${isHighlighted ? "active-mod" : ""} ${released ? "" : "future"}">
+        <div class="module-head">
+          <div>
+            <span class="mod-num">${String(m.number).padStart(2, "0")}</span>
+            <strong>${m.title}</strong>
+            <div class="muted small mt-8">${m.professors} · Liberação: ${formatBR(m.releaseDate)}</div>
+          </div>
+          <div class="module-badges">${deadlineBadge}<span class="pill pill-neutral">${prog.done}/${prog.total}</span></div>
+        </div>
+        <div class="module-synapse">Sinapse CRCO: ${m.synapse}</div>
+        <div class="module-actions">
+          <button class="btn ${isHighlighted ? "btn-primary" : "btn-subtle"} btn-sm" data-open-mod="${m.id}">Abrir Caderno</button>
+          ${m.type === "regular" ? `<button class="btn btn-ghost btn-sm" data-grade-mod="${m.id}">${grade != null ? "Alterar nota" : "Registrar nota"}</button>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
   function renderCurriculum() {
     const today = todayISO();
-    const container = document.getElementById("curriculum-list");
-    container.innerHTML = COURSE.modules
-      .map((m) => {
-        const prog = getModuleProgress(m);
-        const released = !m.releaseDate || m.releaseDate <= today;
-        const grade = state.examGrades[m.id];
-        const daysLeft = m.examDeadline ? diffDays(today, m.examDeadline) : null;
-        let deadlineBadge = "";
-        if (grade != null) {
-          deadlineBadge = `<span class="pill ${grade >= 6 ? "pill-ok" : "pill-danger"}">Nota: ${grade.toFixed(1)}</span>`;
-        } else if (m.examDeadline) {
-          const cls = daysLeft <= 10 ? "pill-danger" : daysLeft <= 25 ? "pill-warn" : "pill-neutral";
-          deadlineBadge = `<span class="pill ${cls}">Prova até ${formatBR(m.examDeadline)} (${daysLeft}d)</span>`;
-        } else if (m.type === "transversal") {
-          deadlineBadge = `<span class="pill pill-neutral">Sem prova (>=75% vídeo)</span>`;
-        }
+    const activeMods = [];
+    const doneMods = [];
+    const futureMods = [];
 
-        return `
-        <div class="module-card ${released ? "" : "future"}">
-          <div class="module-head">
-            <div>
-              <span class="mod-num">${String(m.number).padStart(2, "0")}</span>
-              <strong>${m.title}</strong>
-              <div class="muted">${m.professors} · Liberação: ${formatBR(m.releaseDate)}</div>
-            </div>
-            <div class="module-badges">
-              ${deadlineBadge}
-              <span class="pill pill-neutral">${prog.done}/${prog.total} aulas</span>
-            </div>
-          </div>
-          <div class="module-synapse">Sinapse CRCO: ${m.synapse}</div>
-          <div class="module-actions">
-            <button class="btn btn-primary btn-sm" data-open-mod="${m.id}">Abrir Caderno</button>
-            ${
-              m.type === "regular"
-                ? `<button class="btn btn-ghost btn-sm" data-grade-mod="${m.id}">${grade != null ? "Alterar nota" : "Registrar nota"}</button>`
-                : ""
-            }
-          </div>
-        </div>
+    COURSE.modules.forEach((m) => {
+      const prog = getModuleProgress(m);
+      const released = !m.releaseDate || m.releaseDate <= today;
+      if (prog.done === prog.total && prog.total > 0) doneMods.push(m);
+      else if (released) activeMods.push(m);
+      else futureMods.push(m);
+    });
+
+    const overallPct = Math.round((doneMods.length / COURSE.modules.length) * 100);
+    document.getElementById("mba-overall-label").textContent = `${doneMods.length} / ${COURSE.modules.length} módulos concluídos (${overallPct}%)`;
+    document.getElementById("mba-overall-bar").style.width = `${overallPct}%`;
+
+    const container = document.getElementById("curriculum-list");
+    let html = "";
+
+    if (activeMods.length > 0) {
+      html += `<div class="grade-group-title">Liberadas agora (${activeMods.length})</div>`;
+      html += activeMods.map((m, idx) => renderModuleCard(m, today, idx === 0)).join("");
+    }
+
+    if (doneMods.length > 0) {
+      html += `
+        <details class="grade-collapse mt-8">
+          <summary><span>Concluídas (${doneMods.length})</span><span class="pill pill-ok">OK</span></summary>
+          <div class="stack mt-12">${doneMods.map((m) => renderModuleCard(m, today, false)).join("")}</div>
+        </details>
       `;
-      })
-      .join("");
+    }
+
+    if (futureMods.length > 0) {
+      html += `
+        <details class="grade-collapse mt-8">
+          <summary><span>Próximas disciplinas — 2027 (${futureMods.length})</span><span class="muted small">Expandir</span></summary>
+          <div class="stack mt-12">${futureMods.map((m) => renderModuleCard(m, today, false)).join("")}</div>
+        </details>
+      `;
+    }
+
+    container.innerHTML = html;
 
     container.querySelectorAll("[data-open-mod]").forEach((btn) => {
       btn.onclick = () => {
@@ -579,57 +884,56 @@
         const raw = prompt(`Nota do Teste Online de "${m.title}" (0 a 10, mínimo 6,0):`, state.examGrades[m.id] ?? "");
         if (raw === null) return;
         const val = parseFloat(raw.replace(",", "."));
-        if (isNaN(val) || val < 0 || val > 10) {
-          showToast("Digite uma nota válida entre 0 e 10.");
-          return;
-        }
+        if (isNaN(val) || val < 0 || val > 10) { showToast("Nota inválida."); return; }
         state.examGrades[m.id] = val;
         await persistState();
         renderCurriculum();
-        showToast(`Nota ${val.toFixed(1)} salva!`);
+        showToast(`Nota ${val.toFixed(1)} salva.`);
       };
     });
   }
 
+  // ---------- Sincronização de Cores (Dock rápido + Popover) ----------
+  function selectColor(color) {
+    mainInk.setColor(color);
+    document.querySelectorAll("[data-color]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.color.toLowerCase() === color.toLowerCase());
+    });
+    if (mainInk.tool === "eraser") {
+      mainInk.setTool("fountain");
+      document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === "fountain"));
+    }
+  }
+
   // ---------- Inicialização ----------
   async function init() {
+    hydrateIcons(document);
     await loadState();
 
-    // Instancia Canvas principal (S Pen)
-    const mainCanvasEl = document.getElementById("ink-canvas");
-    mainInk = new window.InkCanvas(mainCanvasEl, {
-      width: 1200,
-      height: 1550,
+    mainInk = new window.InkCanvas(document.getElementById("ink-canvas"), {
+      width: 1240,
+      height: 1680,
       onChange: scheduleInkSave
     });
     mainInk.setPenOnly(true);
+    mainInk.setPaperTheme(state.paperTheme || "dark");
+    document.getElementById("btn-paper-theme").textContent = mainInk.paperTheme === "dark" ? "Escuro" : "Claro";
 
-    // Instancia Canvas de revisão
-    const revCanvasEl = document.getElementById("review-ink-canvas");
-    reviewInk = new window.InkCanvas(revCanvasEl, {
-      width: 1100,
-      height: 620
-    });
+    reviewInk = new window.InkCanvas(document.getElementById("review-ink-canvas"), { width: 1100, height: 600 });
     reviewInk.setPenOnly(true);
+    reviewInk.setPaperTheme(state.paperTheme || "dark");
 
-    // Navegação inferior/topo
-    document.querySelectorAll(".nav-btn").forEach((btn) => {
-      btn.onclick = () => switchTab(btn.dataset.tab);
-    });
-
-    // Seletor de modo de energia
-    document.querySelectorAll(".energy-card").forEach((card) => {
-      card.onclick = async () => {
-        state.energyMode = card.dataset.mode;
+    document.querySelectorAll(".nav-btn").forEach((btn) => (btn.onclick = () => switchTab(btn.dataset.tab)));
+    document.querySelectorAll(".seg-btn").forEach((btn) => {
+      btn.onclick = async () => {
+        state.energyMode = btn.dataset.mode;
         await persistState();
         renderToday();
       };
     });
+    document.getElementById("btn-add-block").onclick = () => addStudyBlock(1, "Bloco manual");
 
-    // Botão rápido +1 bloco
-    document.getElementById("btn-add-block").onclick = () => addStudyBlock(1, "Bloco manual (+45 min)");
-
-    // Controles de seleção do Caderno
+    // Caderno seletores
     document.getElementById("nb-module-select").onchange = async (e) => {
       const m = getModule(e.target.value);
       state.activeModuleId = m.id;
@@ -653,73 +957,154 @@
       };
     });
 
-    // Paginação do caderno
+    // Paginação
     document.getElementById("btn-prev-page").onclick = async () => {
-      if (state.activePageIndex > 0) {
-        state.activePageIndex--;
-        await loadCurrentInkPage();
-      }
+      if (state.activePageIndex > 0) { state.activePageIndex--; await loadCurrentInkPage(); }
     };
     document.getElementById("btn-next-page").onclick = async () => {
       const sKey = currentStageKey();
       const total = state.pageCounts[sKey] || 1;
       state.activePageIndex++;
-      if (state.activePageIndex + 1 > total) {
-        state.pageCounts[sKey] = state.activePageIndex + 1;
-        await persistState();
-      }
+      if (state.activePageIndex + 1 > total) { state.pageCounts[sKey] = state.activePageIndex + 1; await persistState(); }
       await loadCurrentInkPage();
     };
 
-    // Toolbar S Pen
+    // Popovers do Dock (Estilo, Papel, Voz, Exportar IA)
+    const popups = {
+      "btn-pop-style": "pop-style",
+      "btn-pop-paper": "pop-paper",
+      "btn-pop-voice": "pop-voice",
+      "btn-pop-export": "pop-export"
+    };
+    Object.entries(popups).forEach(([btnId, popId]) => {
+      document.getElementById(btnId).onclick = (e) => {
+        e.stopPropagation();
+        const target = document.getElementById(popId);
+        const wasHidden = target.classList.contains("hidden");
+        closeAllPopovers();
+        if (wasHidden) {
+          if (popId === "pop-export") {
+            const info = buildExportData();
+            document.getElementById("export-preview-text").textContent = `${info.title} · ${info.hasVoice ? "Inclui sua explicação falada." : "Folha manuscrita em PNG nítido (tinta invertida para leitura da IA)."}`;
+          }
+          target.classList.remove("hidden");
+        }
+      };
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".pop-anchor")) closeAllPopovers();
+    });
+
+    // Exportar IA (ações explícitas)
+    document.getElementById("btn-export-both").onclick = async () => {
+      const info = buildExportData();
+      downloadCurrentPNG(info);
+      await copyCurrentPrompt(info);
+      closeAllPopovers();
+      showToast("PNG baixado + prompt copiado.");
+    };
+    document.getElementById("btn-export-png-only").onclick = () => {
+      downloadCurrentPNG(buildExportData());
+      closeAllPopovers();
+      showToast("PNG da folha baixado.");
+    };
+    document.getElementById("btn-export-prompt-only").onclick = async () => {
+      await copyCurrentPrompt(buildExportData());
+      closeAllPopovers();
+      showToast("Prompt copiado.");
+    };
+
+    // Ferramentas S Pen
     document.querySelectorAll("[data-tool]").forEach((btn) => {
       btn.onclick = () => {
+        closeAllPopovers();
         document.querySelectorAll("[data-tool]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         mainInk.setTool(btn.dataset.tool);
       };
     });
     document.querySelectorAll("[data-color]").forEach((btn) => {
+      btn.onclick = () => selectColor(btn.dataset.color);
+    });
+    document.querySelectorAll("[data-size]").forEach((btn) => {
       btn.onclick = () => {
-        document.querySelectorAll("[data-color]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll("[data-size]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
-        mainInk.setColor(btn.dataset.color);
-        if (mainInk.tool === "eraser") {
-          mainInk.setTool("pen");
-          document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === "pen"));
-        }
+        mainInk.setSize(btn.dataset.size);
       };
     });
-    document.getElementById("pen-size").oninput = (e) => mainInk.setSize(e.target.value);
+
     document.getElementById("paper-style").onchange = (e) => mainInk.setPaperStyle(e.target.value);
-    document.getElementById("paper-theme").onchange = (e) => {
-      mainInk.setPaperTheme(e.target.value);
-      if (e.target.value === "dark" && mainInk.color === "#1e293b") {
-        mainInk.setColor("#f8fafc");
-      } else if (e.target.value === "paper" && mainInk.color === "#f8fafc") {
-        mainInk.setColor("#1e293b");
-      }
+    document.getElementById("btn-paper-theme").onclick = async (e) => {
+      const nextTheme = mainInk.paperTheme === "dark" ? "paper" : "dark";
+      state.paperTheme = nextTheme;
+      mainInk.setPaperTheme(nextTheme);
+      reviewInk.setPaperTheme(nextTheme);
+      e.target.textContent = nextTheme === "dark" ? "Escuro" : "Claro";
+      await persistState();
     };
     document.getElementById("toggle-pen-only").onchange = (e) => {
       mainInk.setPenOnly(e.target.checked);
       reviewInk.setPenOnly(e.target.checked);
-      showToast(e.target.checked ? "Só S Pen ativado (dedo rola a tela)" : "Caneta + Dedo ativados");
+      showToast(e.target.checked ? "Só S Pen ativado." : "Caneta e dedo ativados.");
     };
+    document.getElementById("btn-zoom").onclick = (e) => {
+      zoomLevel = zoomLevel === 1 ? 1.25 : zoomLevel === 1.25 ? 1.5 : 1;
+      document.getElementById("ink-canvas").style.width = `${Math.round(zoomLevel * 100)}%`;
+      e.target.textContent = `${Math.round(zoomLevel * 100)}%`;
+    };
+
+    // Tela Cheia Zen & Dock retrátil (funciona no modo normal e no Zen!)
+    document.getElementById("btn-fullscreen").onclick = () => setZenMode(!zenMode);
+    document.getElementById("btn-zen-exit").onclick = () => setZenMode(false);
+    document.getElementById("btn-zen-toggle-dock").onclick = () => {
+      closeAllPopovers();
+      document.getElementById("ink-dock").classList.toggle("dock-hidden");
+    };
+    document.getElementById("btn-zen-insight").onclick = openInsightModal;
+
+    // Timer
+    const timerBtn = document.getElementById("btn-timer");
+    timerBtn.onclick = toggleTimer;
+    timerBtn.ondblclick = cycleTimerPreset;
+
+    // Ações folha
     document.getElementById("btn-undo").onclick = () => mainInk.undo();
     document.getElementById("btn-redo").onclick = () => mainInk.redo();
-    document.getElementById("btn-clear-page").onclick = () => {
-      if (confirm("Limpar toda esta folha manuscrita?")) mainInk.clear();
-    };
+    document.getElementById("btn-clear-page").onclick = () => { if (confirm("Limpar esta folha?")) mainInk.clear(); };
     document.getElementById("btn-complete-lesson").onclick = completeCurrentLesson;
-    document.getElementById("btn-export-ai").onclick = exportCurrentPageForAI;
 
-    // Botões de feedback da revisão
+    // Voz
+    document.getElementById("btn-voice-toggle").onclick = toggleVoiceRecording;
+    document.getElementById("btn-voice-clear").onclick = async () => {
+      document.getElementById("voice-transcript").value = "";
+      state.voiceNotes[`${state.activeModuleId}:${state.activeLessonId}`] = "";
+      await persistState();
+    };
+    document.getElementById("voice-transcript").oninput = async (e) => {
+      state.voiceNotes[`${state.activeModuleId}:${state.activeLessonId}`] = e.target.value;
+      await persistState();
+    };
+
+    // Insights & Filtros
+    document.getElementById("btn-quick-insight").onclick = openInsightModal;
+    document.getElementById("btn-close-insight").onclick = () => document.getElementById("insight-modal").classList.add("hidden");
+    document.getElementById("btn-save-insight").onclick = saveInsight;
+    document.getElementById("btn-copy-insights-md").onclick = copyInsightsMarkdown;
+    document.querySelectorAll("#insight-filters .filter-pill").forEach((pill) => {
+      pill.onclick = () => {
+        activeInsightFilter = pill.dataset.filter;
+        renderInsights();
+      };
+    });
+
+    // Revisões
     document.getElementById("btn-rev-good").onclick = () => finishReviewPractice("good");
     document.getElementById("btn-rev-partial").onclick = () => finishReviewPractice("partial");
     document.getElementById("btn-rev-forgot").onclick = () => finishReviewPractice("forgot");
     document.getElementById("btn-rev-clear").onclick = () => reviewInk.clear();
 
-    // Backup / Restore JSON
+    // Backup JSON
     document.getElementById("btn-backup-json").onclick = async () => {
       const dump = await Storage.exportAll();
       const blob = new Blob([JSON.stringify(dump)], { type: "application/json" });
@@ -729,23 +1114,29 @@
       a.download = `sinapse_backup_${todayISO()}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast("Backup JSON completo baixado!");
+      showToast("Backup JSON baixado.");
     };
     document.getElementById("input-restore-json").onchange = async (e) => {
       const file = e.target.files[0];
       if (!file) return;
       try {
-        const text = await file.text();
-        await Storage.importAll(JSON.parse(text));
+        await Storage.importAll(JSON.parse(await file.text()));
         await loadState();
         renderToday();
-        showToast("Backup restaurado com sucesso!");
+        showToast("Backup restaurado.");
       } catch (err) {
-        showToast("Erro ao restaurar backup: " + err.message);
+        showToast("Erro ao restaurar: " + err.message);
       }
     };
 
-    // Registra Service Worker (PWA offline)
+    // Atalhos teclado
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); mainInk.undo(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); mainInk.redo(); }
+      if (e.key === "Escape") { closeAllPopovers(); if (zenMode) setZenMode(false); }
+    });
+
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
